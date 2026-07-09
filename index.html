@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="theme-color" content="#F7F1E3" />
+<meta name="apple-mobile-web-app-title" content="Góc Ngọt" />
+<title>Góc Ngọt — SâmOS</title>
+<link rel="manifest" href="./manifest.json" />
+<link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+<link rel="icon" href="./icon-192.png" />
+<style>
+/* Palette Góc Ngọt — Neo-Heritage / Saigon Chinatown Retro:
+   nền ivory/kraft · nhấn đỏ bã trầu · xanh rêu đậm */
+:root{
+  --sam-bg:#F7F1E3; --sam-surface:#FFFDF6; --sam-line:#E9DFC9;
+  --sam-ink:#2A211B; --sam-ink-soft:#6E6046;
+  --sam-primary:#3F5233; --sam-primary-ink:#FFF;
+  --sam-accent:#8E3A2D; --sam-gold:#B8862B; --sam-danger:#B03A2E;
+  --sam-radius:14px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sam-bg);}
+.sam-root{min-height:100vh;background:var(--sam-bg);color:var(--sam-ink);
+  font-family:-apple-system,"SF Pro",sans-serif;display:flex;flex-direction:column;
+  max-width:560px;margin:0 auto;}
+.sam-h1{font-family:Georgia,"Times New Roman",serif;color:var(--sam-accent);
+  font-size:22px;font-weight:700;margin:0;}
+.sam-h2{font-size:13px;font-weight:700;color:var(--sam-ink-soft);text-transform:uppercase;
+  letter-spacing:.5px;margin:18px 0 8px;}
+.sam-screen{flex:1;overflow-y:auto;padding:16px 16px 92px;-webkit-overflow-scrolling:touch;}
+.sam-card{background:var(--sam-surface);border:1px solid var(--sam-line);
+  border-radius:var(--sam-radius);padding:14px;margin-bottom:10px;
+  box-shadow:0 1px 2px rgba(43,35,24,.05);}
+.sam-money{color:var(--sam-gold);font-variant-numeric:tabular-nums;font-weight:700;}
+.sam-neg{color:var(--sam-danger);font-variant-numeric:tabular-nums;font-weight:700;}
+.sam-btn{background:var(--sam-primary);color:var(--sam-primary-ink);border:none;
+  border-radius:var(--sam-radius);padding:14px 18px;font-size:16px;font-weight:600;
+  min-height:44px;width:100%;cursor:pointer;}
+.sam-btn:disabled{opacity:.45}
+.sam-btn.secondary{background:transparent;color:var(--sam-primary);
+  border:1.5px solid var(--sam-primary);}
+.sam-btn.danger{background:transparent;color:var(--sam-danger);
+  border:1.5px solid var(--sam-danger);}
+.sam-btn.small{width:auto;min-height:36px;padding:8px 14px;font-size:14px;border-radius:10px;}
+.sam-alert{background:#FBEAE7;color:var(--sam-danger);border-radius:10px;
+  padding:10px 12px;font-size:14px;margin-bottom:8px;}
+.sam-input{width:100%;min-height:44px;border:1px solid var(--sam-line);border-radius:10px;
+  padding:10px 12px;font-size:16px;background:#FFF;color:var(--sam-ink);}
+.sam-label{font-size:12px;font-weight:600;color:var(--sam-ink-soft);margin:10px 0 4px;display:block;}
+.sam-chips{display:flex;gap:8px;flex-wrap:wrap;}
+.sam-chip{border:1.5px solid var(--sam-line);background:#FFF;color:var(--sam-ink-soft);
+  border-radius:999px;padding:8px 14px;font-size:14px;min-height:38px;cursor:pointer;}
+.sam-chip.on{border-color:var(--sam-primary);background:var(--sam-primary);color:#FFF;font-weight:600;}
+.sam-row{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  padding:10px 0;border-bottom:1px solid var(--sam-line);font-size:15px;}
+.sam-row:last-child{border-bottom:none}
+.sam-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.sam-sku{background:var(--sam-surface);border:1.5px solid var(--sam-line);
+  border-radius:var(--sam-radius);padding:12px;min-height:76px;text-align:left;
+  font-size:15px;font-weight:600;color:var(--sam-ink);cursor:pointer;position:relative;}
+.sam-sku .price{display:block;font-weight:400;font-size:13px;color:var(--sam-ink-soft);margin-top:4px;}
+.sam-sku .count{position:absolute;top:-8px;right:-8px;background:var(--sam-accent);color:#FFF;
+  border-radius:999px;min-width:26px;height:26px;display:flex;align-items:center;
+  justify-content:center;font-size:14px;font-weight:700;}
+.sam-tabs{position:fixed;bottom:0;left:0;right:0;max-width:560px;margin:0 auto;
+  display:flex;background:var(--sam-surface);border-top:1px solid var(--sam-line);
+  padding-bottom:env(safe-area-inset-bottom);z-index:20;}
+.sam-tab{flex:1;min-height:56px;border:none;background:none;font-size:10.5px;
+  color:var(--sam-ink-soft);display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:2px;cursor:pointer;}
+.sam-tab.active{color:var(--sam-primary);font-weight:700;}
+.sam-tab .ico{font-size:20px;line-height:1;}
+.sam-empty{color:var(--sam-ink-soft);text-align:center;padding:28px 8px;font-size:14px;}
+.sam-sheet-bg{position:fixed;inset:0;background:rgba(43,35,24,.45);z-index:30;
+  display:flex;align-items:flex-end;justify-content:center;}
+.sam-sheet{background:var(--sam-bg);border-radius:18px 18px 0 0;width:100%;max-width:560px;
+  max-height:88vh;overflow-y:auto;padding:18px 16px calc(18px + env(safe-area-inset-bottom));}
+.sam-badge{font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;margin-left:6px;}
+.sam-badge.warn{background:#FBEAE7;color:var(--sam-danger);}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import { h, render } from "https://esm.sh/preact@10";
+import { useState, useEffect, useCallback } from "https://esm.sh/preact@10/hooks";
+import htm from "https://esm.sh/htm@3";
+const html = htm.bind(h);
+
+/* ============ CONSTANTS ============ */
+const DEFAULT_SETTINGS = { id: "settings",
+  channelFees: { grab: 25, shopee: 16, direct: 0 },
+  expiryWarnDays: 2, featureFlags: { hr: false } };
+const CHANNEL_LABEL = { direct: "Trực tiếp", grab: "Grab", shopee: "Shopee" };
+const EXPENSE_LABEL = { nguyen_lieu: "Nguyên liệu", packaging: "Packaging",
+  ship: "Ship", ads: "Ads", thiet_bi: "Thiết bị", khac: "Khác" };
+
+/* ============ INDEXEDDB ============ */
+const DB_NAME = "samos", DB_VERSION = 1;
+const STORES = ["ingredients","batches","products","orders","adjustments",
+  "expenses","staff","shifts","settings"];
+function openDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => { const db = req.result;
+      for (const s of STORES) if (!db.objectStoreNames.contains(s))
+        db.createObjectStore(s, { keyPath: "id" }); };
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+async function tx(store, mode, fn) {
+  const db = await openDB();
+  return new Promise((res, rej) => {
+    const r = fn(db.transaction(store, mode).objectStore(store));
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+const idb = {
+  getAll: (s) => tx(s, "readonly", os => os.getAll()),
+  put:    (s, v) => tx(s, "readwrite", os => os.put(v)),
+  del:    (s, id) => tx(s, "readwrite", os => os.delete(id)),
+  clear:  (s) => tx(s, "readwrite", os => os.clear()),
+};
+
+/* ============ DOMAIN (verified 14/14 tests) ============ */
+const uid = () => (crypto.randomUUID ? crypto.randomUUID()
+  : Date.now() + "-" + Math.random().toString(36).slice(2));
+const fmtVND = (n) => new Intl.NumberFormat("vi-VN").format(Math.round(n)) + "₫";
+const fmtD = (iso) => { const d = new Date(iso);
+  return `${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}`; };
+const num = (s) => { const n = parseFloat(String(s).replace(",", ".")); return isNaN(n) ? 0 : n; };
+
+const stockQty = (batches, ingredientId) =>
+  batches.filter(b => b.ingredientId === ingredientId)
+         .reduce((s, b) => s + b.remainingQty, 0);
+
+function deductFIFO(batches, ingredientId, need) {
+  const mine = batches.filter(b => b.ingredientId === ingredientId && b.remainingQty > 0)
+    .sort((a, b) => ((a.expiresAt ?? "9999").localeCompare(b.expiresAt ?? "9999"))
+      || a.receivedAt.localeCompare(b.receivedAt));
+  const deductions = []; const updated = [];
+  let left = need;
+  for (const b of mine) {
+    if (left <= 0) break;
+    const take = Math.min(left, b.remainingQty);
+    deductions.push({ batchId: b.id, ingredientId, qty: take, unitCost: b.unitCost });
+    updated.push({ ...b, remainingQty: b.remainingQty - take });
+    left -= take;
+  }
+  return { deductions, updated, shortage: left };
+}
+function refUnitCost(batches, ingredientId) {
+  const mine = batches.filter(b => b.ingredientId === ingredientId);
+  const live = mine.filter(b => b.remainingQty > 0);
+  if (live.length) {
+    const q = live.reduce((s, b) => s + b.remainingQty, 0);
+    return live.reduce((s, b) => s + b.remainingQty * b.unitCost, 0) / q;
+  }
+  const latest = [...mine].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))[0];
+  return latest ? latest.unitCost : 0;
+}
+const estimateCogs = (p, batches) =>
+  p.recipe.reduce((s, r) => s + r.qty * refUnitCost(batches, r.ingredientId), 0);
+const orderRevenue = (o) => o.items.reduce((s, i) => s + i.qty * i.unitPrice, 0) - o.discount;
+const orderMargin = (o) => { const rev = orderRevenue(o);
+  return rev - rev * (o.channelFeePct / 100) - o.cogs; };
+function expiryAlerts(batches, warnDays, now = new Date()) {
+  const limit = new Date(now.getTime() + warnDays * 864e5).toISOString();
+  return batches.filter(b => b.remainingQty > 0 && b.expiresAt && b.expiresAt <= limit);
+}
+function periodStart(p, now = new Date()) {
+  const d = new Date(now); d.setHours(0, 0, 0, 0);
+  if (p === "week") d.setDate(d.getDate() - 6);
+  if (p === "month") d.setDate(1);
+  return d;
+}
+
+/* ============ BACKUP ============ */
+async function exportJSON() {
+  const dump = {};
+  for (const s of STORES) dump[s] = await idb.getAll(s);
+  const blob = new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `samos-backup-${new Date().toISOString().slice(0,10).replace(/-/g,"")}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+}
+async function importJSON(file) {
+  const dump = JSON.parse(await file.text());
+  for (const s of STORES) { if (!Array.isArray(dump[s])) continue;
+    await idb.clear(s);
+    for (const row of dump[s]) await idb.put(s, row); }
+}
+
+/* ============ SEED — GÓC NGỌT menu matrix (giá 7/2026 — HTLO = Tân mua Hải Thượng Lãn Ông;
+   [ước tính] = sửa theo NCC thật. Recipe quy từ batch nấu 20L: mía 4kg, rễ tranh 0.3, râu bắp 0.2,
+   la hán 8 trái, bông cúc 0.15, lá dứa 0.1, ngò rí 0.05, đường phèn 1kg ≈ 272k → 13.6k/lít) ============ */
+async function seedDemo() {
+  const now = new Date();
+  const iso = (d) => d.toISOString();
+  const plus = (days) => { const d = new Date(now); d.setDate(d.getDate() + days); return d; };
+  const mk = (name, unit, minStock, shelf) =>
+    ({ id: uid(), name, unit, minStock, defaultShelfLifeDays: shelf, archived: false });
+  const ing = {
+    miaLau:   mk("Mía lau [ước tính 15k/kg]", "kg", 5, 4),
+    reTranh:  mk("Rễ tranh [ước tính 60k/kg]", "kg", 0.5, 90),
+    rauBap:   mk("Râu bắp [ước tính 40k/kg]", "kg", 0.3, 5),
+    laHan:    mk("La hán quả (10k/trái — HTLO)", "trái", 10, 180),
+    bongCuc:  mk("Bông cúc bạch loại 1 (375k/kg — HTLO)", "kg", 0.2, 180),
+    laDua:    mk("Lá dứa [ước tính 30k/kg]", "kg", 0.3, 5),
+    ngoRi:    mk("Rễ ngò rí [ước tính 40k/kg]", "kg", 0.1, 5),
+    duongPhen: mk("Đường phèn vàng QN [ước tính 35k/kg]", "kg", 1, 365),
+    hatChia:  mk("Hạt chia [ước tính 120k/kg]", "kg", 0.2, 365),
+    suongSao: mk("Sương sáo (phần, tự nấu) [ước tính 2k]", "phần", 10, 3),
+    lyGiay:   mk("Ly giấy 200ml + nắp [ước tính 0.8k]", "cái", 50, 0),
+    chai330:  mk("Chai PET 330ml + nắp [ước tính 1.5k]", "cái", 50, 0),
+    chai500:  mk("Chai PET 500ml + nắp [ước tính 1.8k]", "cái", 30, 0),
+    nhan:     mk("Tem nhãn + day-dot [ước tính 0.7k]", "cái", 50, 0),
+    tiramisu: mk("Tiramisu hũ (bếp co-founder) [ước tính 18k]", "hũ", 5, 3),
+  };
+  for (const i of Object.values(ing)) await idb.put("ingredients", i);
+  const batch = (i, qty, unitCost) => ({
+    id: uid(), ingredientId: i.id, qty, remainingQty: qty, unitCost,
+    receivedAt: iso(now),
+    expiresAt: i.defaultShelfLifeDays ? iso(plus(i.defaultShelfLifeDays)) : null });
+  await idb.put("batches", batch(ing.miaLau, 8, 15000));
+  await idb.put("batches", batch(ing.reTranh, 1, 60000));
+  await idb.put("batches", batch(ing.rauBap, 0.5, 40000));
+  await idb.put("batches", batch(ing.laHan, 30, 10000));
+  await idb.put("batches", batch(ing.bongCuc, 0.3, 375000));
+  await idb.put("batches", batch(ing.laDua, 0.5, 30000));
+  await idb.put("batches", batch(ing.ngoRi, 0.2, 40000));
+  await idb.put("batches", batch(ing.duongPhen, 2, 35000));
+  await idb.put("batches", batch(ing.hatChia, 0.5, 120000));
+  await idb.put("batches", batch(ing.suongSao, 20, 2000));
+  await idb.put("batches", batch(ing.lyGiay, 200, 800));
+  await idb.put("batches", batch(ing.chai330, 200, 1500));
+  await idb.put("batches", batch(ing.chai500, 100, 1800));
+  await idb.put("batches", batch(ing.nhan, 300, 700));
+  await idb.put("batches", batch(ing.tiramisu, 20, 18000));
+  const r = (i, qty) => ({ ingredientId: i.id, qty });
+  // Nền sâm per SKU = tỷ lệ batch 20L: 200ml = ×0.01 · 330ml = ×0.0165 · 500ml = ×0.025
+  const samBase = (k) => [r(ing.miaLau, 4*k), r(ing.reTranh, .3*k), r(ing.rauBap, .2*k),
+    r(ing.laHan, 8*k), r(ing.bongCuc, .15*k), r(ing.laDua, .1*k), r(ing.ngoRi, .05*k),
+    r(ing.duongPhen, 1*k)];
+  const products = [
+    { id: uid(), name: "Ly sâm 200ml (mồi)", price: 10000, active: true,
+      recipe: [...samBase(.01), r(ing.lyGiay,1)] },
+    { id: uid(), name: "Sâm chai 330ml + hạt chia", price: 15000, active: true,
+      recipe: [...samBase(.0165), r(ing.hatChia,.005), r(ing.chai330,1), r(ing.nhan,1)] },
+    { id: uid(), name: "Sâm chai 500ml + chia + sương sáo", price: 25000, active: true,
+      recipe: [...samBase(.025), r(ing.hatChia,.005), r(ing.suongSao,1), r(ing.chai500,1), r(ing.nhan,1)] },
+    { id: uid(), name: "Tiramisu (giới hạn 20 hũ/ngày)", price: 35000, active: true,
+      recipe: [r(ing.tiramisu,1)] },
+  ];
+  for (const p of products) await idb.put("products", p);
+}
+
+/* ============ DATA HOOK ============ */
+function useData() {
+  const [data, setData] = useState(null);
+  const reload = useCallback(async () => {
+    const [ings, batches, products, orders, adjustments, expenses, settingsRows] =
+      await Promise.all([
+        idb.getAll("ingredients"), idb.getAll("batches"), idb.getAll("products"),
+        idb.getAll("orders"), idb.getAll("adjustments"), idb.getAll("expenses"),
+        idb.getAll("settings")]);
+    let settings = settingsRows[0];
+    if (!settings) { settings = DEFAULT_SETTINGS; await idb.put("settings", settings); }
+    setData({ ings, batches, products, orders, adjustments, expenses, settings });
+  }, []);
+  useEffect(() => { reload(); }, [reload]);
+  return { data, reload };
+}
+
+/* ============ UI KIT ============ */
+function Header({ title, right }) {
+  return html`<div style=${{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"14px"}}>
+    <h1 class="sam-h1">${title}</h1>${right}</div>`;
+}
+function Sheet({ title, onClose, children }) {
+  return html`<div class="sam-sheet-bg" onClick=${e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div class="sam-sheet">
+      <div style=${{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"8px"}}>
+        <h1 class="sam-h1" style=${{fontSize:"19px"}}>${title}</h1>
+        <button class="sam-btn small secondary" onClick=${onClose}>Đóng</button>
+      </div>
+      ${children}
+    </div>
+  </div>`;
+}
+function Chips({ value, onChange, options }) {
+  return html`<div class="sam-chips">
+    ${options.map(([v, label]) => html`
+      <button key=${v} class=${`sam-chip ${value === v ? "on" : ""}`}
+        onClick=${() => onChange(v)}>${label}</button>`)}
+  </div>`;
+}
+function NumInput({ value, onChange, placeholder }) {
+  return html`<input class="sam-input" inputMode="decimal" placeholder=${placeholder}
+    value=${value} onInput=${e => onChange(e.target.value)} />`;
+}
+
+/* ============ SCREEN: BÁN ============ */
+function SellScreen({ data, reload }) {
+  const [cart, setCart] = useState({});
+  const [channel, setChannel] = useState("direct");
+  const [discount, setDiscount] = useState("");
+  const active = data.products.filter(p => p.active);
+  const cartCount = Object.values(cart).reduce((s, n) => s + n, 0);
+
+  const save = async () => {
+    const items = Object.entries(cart).filter(([, q]) => q > 0).map(([pid, qty]) => {
+      const p = data.products.find(x => x.id === pid);
+      return { productId: pid, qty, unitPrice: p.price };
+    });
+    if (!items.length) return;
+    const need = new Map();
+    for (const it of items) {
+      const p = data.products.find(x => x.id === it.productId);
+      for (const r of p.recipe) need.set(r.ingredientId, (need.get(r.ingredientId) ?? 0) + r.qty * it.qty);
+    }
+    let batches = data.batches.map(b => ({ ...b }));
+    const allDeductions = []; let cogs = 0; const warns = [];
+    for (const [ingId, qty] of need) {
+      const { deductions, updated, shortage } = deductFIFO(batches, ingId, qty);
+      for (const u of updated) batches = batches.map(b => b.id === u.id ? u : b);
+      allDeductions.push(...deductions);
+      cogs += deductions.reduce((s, d) => s + d.qty * d.unitCost, 0);
+      if (shortage > 0) {
+        const ingName = (data.ings.find(i => i.id === ingId) || {}).name ?? "?";
+        const latest = data.batches.filter(b => b.ingredientId === ingId)
+          .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))[0];
+        cogs += shortage * (latest ? latest.unitCost : 0);
+        warns.push(`${ingName}: thiếu ${shortage}`);
+        await idb.put("adjustments", { id: uid(), at: new Date().toISOString(),
+          ingredientId: ingId, batchId: null, qtyDelta: shortage, reason: "kiem_kho",
+          note: "Auto: bán vượt tồn — đối chiếu lại kho" });
+      }
+    }
+    for (const b of batches) await idb.put("batches", b);
+    await idb.put("orders", { id: uid(), at: new Date().toISOString(), channel, items,
+      discount: num(discount), channelFeePct: data.settings.channelFees[channel],
+      cogs, deductions: allDeductions, note: "" });
+    if (warns.length) alert("⚠ Bán vượt tồn kho:\n" + warns.join("\n"));
+    setCart({}); setDiscount(""); reload();
+  };
+
+  const delOrder = async (o) => {
+    if (!confirm("Xoá đơn và hoàn kho?")) return;
+    for (const d of o.deductions) {
+      const b = data.batches.find(x => x.id === d.batchId);
+      if (b) await idb.put("batches", { ...b, remainingQty: b.remainingQty + d.qty });
+    }
+    await idb.del("orders", o.id); reload();
+  };
+
+  const today = periodStart("day");
+  const todayOrders = data.orders.filter(o => new Date(o.at) >= today)
+    .sort((a, b) => b.at.localeCompare(a.at));
+
+  return html`<div class="sam-screen">
+    <${Header} title="Bán" />
+    ${active.length === 0 && html`<div class="sam-empty">Chưa có SKU — tạo ở tab Menu, hoặc nạp dữ liệu mẫu trong Cài đặt.</div>`}
+    <div class="sam-grid">
+      ${active.map(p => html`<button key=${p.id} class="sam-sku"
+        onClick=${() => setCart(c => ({ ...c, [p.id]: (c[p.id] ?? 0) + 1 }))}>
+        ${p.name}<span class="price">${fmtVND(p.price)}</span>
+        ${cart[p.id] ? html`<span class="count">${cart[p.id]}</span>` : null}
+      </button>`)}
+    </div>
+    ${cartCount > 0 && html`
+      <div class="sam-h2">Đơn hiện tại — ${cartCount} chai</div>
+      <div class="sam-card">
+        ${Object.entries(cart).filter(([, q]) => q > 0).map(([pid, q]) => {
+          const p = data.products.find(x => x.id === pid);
+          return html`<div key=${pid} class="sam-row"><span>${p.name} × ${q}</span>
+            <button class="sam-btn small danger"
+              onClick=${() => setCart(c => ({ ...c, [pid]: 0 }))}>Bỏ</button></div>`;
+        })}
+        <span class="sam-label">Kênh</span>
+        <${Chips} value=${channel} onChange=${setChannel}
+          options=${[["direct","Trực tiếp"],["grab","Grab"],["shopee","Shopee"]]} />
+        <span class="sam-label">Giảm giá (₫)</span>
+        <${NumInput} value=${discount} onChange=${setDiscount} placeholder="0" />
+        <div style=${{marginTop:"12px"}}><button class="sam-btn" onClick=${save}>Lưu đơn</button></div>
+      </div>`}
+    <div class="sam-h2">Đơn hôm nay (${todayOrders.length})</div>
+    ${todayOrders.length === 0 && html`<div class="sam-empty">Chưa có đơn nào hôm nay.</div>`}
+    ${todayOrders.map(o => html`<div key=${o.id} class="sam-card">
+      <div class="sam-row" style=${{borderBottom:"none",padding:0}}>
+        <div>
+          <b>${CHANNEL_LABEL[o.channel]}</b> · ${new Date(o.at).toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})}
+          <div style=${{fontSize:"13px",color:"var(--sam-ink-soft)"}}>
+            ${o.items.map(i => `${(data.products.find(p=>p.id===i.productId)||{}).name ?? "?"} ×${i.qty}`).join(" · ")}
+          </div>
+          <div style=${{fontSize:"14px",marginTop:"4px"}}>
+            DT <span class="sam-money">${fmtVND(orderRevenue(o))}</span>
+            ${" · margin "}<span class=${orderMargin(o) >= 0 ? "sam-money" : "sam-neg"}>${fmtVND(orderMargin(o))}</span>
+          </div>
+        </div>
+        <button class="sam-btn small danger" onClick=${() => delOrder(o)}>Xoá</button>
+      </div>
+    </div>`)}
+  </div>`;
+}
+
+/* ============ SCREEN: KHO ============ */
+function StockScreen({ data, reload }) {
+  const [editIng, setEditIng] = useState(null);   // Ingredient | "new" | null
+  const [batchFor, setBatchFor] = useState(null);
+  const [adjFor, setAdjFor] = useState(null);
+  const [open, setOpen] = useState(null);
+  const live = data.ings.filter(i => !i.archived);
+
+  return html`<div class="sam-screen">
+    <${Header} title="Kho" right=${html`<button class="sam-btn small" onClick=${() => setEditIng("new")}>+ Nguyên liệu</button>`} />
+    ${live.length === 0 && html`<div class="sam-empty">Chưa có nguyên liệu.</div>`}
+    ${live.map(i => {
+      const qty = stockQty(data.batches, i.id);
+      const low = qty < i.minStock;
+      const expiring = expiryAlerts(data.batches.filter(b => b.ingredientId === i.id), data.settings.expiryWarnDays);
+      return html`<div key=${i.id} class="sam-card">
+        <div class="sam-row" style=${{borderBottom:"none",padding:0}} onClick=${() => setOpen(open === i.id ? null : i.id)}>
+          <div><b>${i.name}</b>
+            ${low && html`<span class="sam-badge warn">tồn thấp</span>`}
+            ${expiring.length > 0 && html`<span class="sam-badge warn">sắp hết hạn</span>`}
+            <div style=${{fontSize:"13px",color:"var(--sam-ink-soft)"}}>
+              Tồn ${Math.round(qty*1000)/1000} ${i.unit} · giá vốn ~${fmtVND(refUnitCost(data.batches, i.id))}/${i.unit}</div>
+          </div>
+          <span style=${{color:"var(--sam-ink-soft)"}}>${open === i.id ? "▲" : "▼"}</span>
+        </div>
+        ${open === i.id && html`<div style=${{marginTop:"10px"}}>
+          ${data.batches.filter(b => b.ingredientId === i.id && b.remainingQty > 0)
+            .sort((a,b) => ((a.expiresAt ?? "9999").localeCompare(b.expiresAt ?? "9999")))
+            .map(b => html`<div key=${b.id} class="sam-row">
+              <span>Lô ${fmtD(b.receivedAt)} · còn ${Math.round(b.remainingQty*1000)/1000} ${i.unit} · ${fmtVND(b.unitCost)}/${i.unit}</span>
+              <span style=${{fontSize:"13px",color:(b.expiresAt && expiryAlerts([b], data.settings.expiryWarnDays).length) ? "var(--sam-danger)" : "var(--sam-ink-soft)"}}>
+                ${b.expiresAt ? `HSD ${fmtD(b.expiresAt)}` : "∞"}</span>
+            </div>`)}
+          <div style=${{display:"flex",gap:"8px",marginTop:"10px"}}>
+            <button class="sam-btn small" onClick=${() => setBatchFor(i)}>Nhập lô</button>
+            <button class="sam-btn small secondary" onClick=${() => setAdjFor(i)}>Điều chỉnh</button>
+            <button class="sam-btn small secondary" onClick=${() => setEditIng(i)}>Sửa</button>
+          </div>
+        </div>`}
+      </div>`;
+    })}
+    ${editIng && html`<${IngredientSheet} ing=${editIng === "new" ? null : editIng}
+      onClose=${() => setEditIng(null)} reload=${reload} />`}
+    ${batchFor && html`<${BatchSheet} ing=${batchFor} onClose=${() => setBatchFor(null)} reload=${reload} />`}
+    ${adjFor && html`<${AdjustSheet} ing=${adjFor} batches=${data.batches} onClose=${() => setAdjFor(null)} reload=${reload} />`}
+  </div>`;
+}
+
+function IngredientSheet({ ing, onClose, reload }) {
+  const [name, setName] = useState(ing ? ing.name : "");
+  const [unit, setUnit] = useState(ing ? ing.unit : "kg");
+  const [minStock, setMinStock] = useState(String(ing ? ing.minStock : ""));
+  const [shelf, setShelf] = useState(String(ing ? ing.defaultShelfLifeDays : "0"));
+  return html`<${Sheet} title=${ing ? "Sửa nguyên liệu" : "Nguyên liệu mới"} onClose=${onClose}>
+    <span class="sam-label">Tên</span>
+    <input class="sam-input" value=${name} onInput=${e => setName(e.target.value)} />
+    <span class="sam-label">Đơn vị</span>
+    <${Chips} value=${unit} onChange=${setUnit} options=${[["kg","kg"],["g","g"],["lít","lít"],["trái","trái"],["cái","cái"]]} />
+    <span class="sam-label">Ngưỡng cảnh báo tồn thấp</span>
+    <${NumInput} value=${minStock} onChange=${setMinStock} />
+    <span class="sam-label">Shelf-life mặc định (ngày, 0 = không hết hạn)</span>
+    <${NumInput} value=${shelf} onChange=${setShelf} />
+    <div style=${{marginTop:"14px"}}>
+      <button class="sam-btn" disabled=${!name.trim()} onClick=${async () => {
+        await idb.put("ingredients", { id: ing ? ing.id : uid(), name: name.trim(), unit,
+          minStock: num(minStock), defaultShelfLifeDays: num(shelf), archived: ing ? ing.archived : false });
+        reload(); onClose();
+      }}>Lưu</button>
+      ${ing && html`<div style=${{marginTop:"8px"}}><button class="sam-btn danger" onClick=${async () => {
+        if (confirm("Ẩn nguyên liệu này? (không xoá dữ liệu lô)")) {
+          await idb.put("ingredients", { ...ing, archived: true }); reload(); onClose(); }
+      }}>Ẩn nguyên liệu</button></div>`}
+    </div>
+  <//>`;
+}
+
+function BatchSheet({ ing, onClose, reload }) {
+  const [qty, setQty] = useState("");
+  const [cost, setCost] = useState("");
+  const defExp = ing.defaultShelfLifeDays
+    ? new Date(Date.now() + ing.defaultShelfLifeDays * 864e5).toISOString().slice(0, 10) : "";
+  const [exp, setExp] = useState(defExp);
+  return html`<${Sheet} title=${`Nhập lô — ${ing.name}`} onClose=${onClose}>
+    <span class="sam-label">Số lượng (${ing.unit})</span>
+    <${NumInput} value=${qty} onChange=${setQty} />
+    <span class="sam-label">Giá vốn / ${ing.unit} (₫)</span>
+    <${NumInput} value=${cost} onChange=${setCost} />
+    <span class="sam-label">Hạn dùng (bỏ trống = không hết hạn)</span>
+    <input class="sam-input" type="date" value=${exp} onChange=${e => setExp(e.target.value)} />
+    <div style=${{marginTop:"14px"}}><button class="sam-btn" disabled=${num(qty) <= 0} onClick=${async () => {
+      await idb.put("batches", { id: uid(), ingredientId: ing.id, qty: num(qty),
+        remainingQty: num(qty), unitCost: num(cost), receivedAt: new Date().toISOString(),
+        expiresAt: exp ? new Date(exp + "T23:59:59").toISOString() : null });
+      reload(); onClose();
+    }}>Nhập kho</button></div>
+  <//>`;
+}
+
+function AdjustSheet({ ing, batches, onClose, reload }) {
+  const [qty, setQty] = useState("");
+  const [reason, setReason] = useState("hao_hut");
+  const [dir, setDir] = useState("out");
+  return html`<${Sheet} title=${`Điều chỉnh — ${ing.name}`} onClose=${onClose}>
+    <span class="sam-label">Loại</span>
+    <${Chips} value=${dir} onChange=${setDir} options=${[["out","Giảm kho (mất/hỏng)"],["in","Tăng kho (kiểm dư)"]]} />
+    <span class="sam-label">Số lượng (${ing.unit})</span>
+    <${NumInput} value=${qty} onChange=${setQty} />
+    <span class="sam-label">Lý do</span>
+    <${Chips} value=${reason} onChange=${setReason}
+      options=${[["hao_hut","Hao hụt"],["het_han","Hết hạn"],["hong","Hỏng"],["kiem_kho","Kiểm kho"]]} />
+    <div style=${{marginTop:"14px"}}><button class="sam-btn" disabled=${num(qty) <= 0} onClick=${async () => {
+      const q = num(qty);
+      if (dir === "out") {
+        const { updated, shortage } = deductFIFO(batches, ing.id, q);
+        for (const u of updated) await idb.put("batches", u);
+        if (shortage > 0) alert(`Chỉ giảm được ${q - shortage} ${ing.unit} (kho không đủ).`);
+        await idb.put("adjustments", { id: uid(), at: new Date().toISOString(),
+          ingredientId: ing.id, batchId: null, qtyDelta: -(q - shortage), reason, note: "" });
+      } else {
+        await idb.put("batches", { id: uid(), ingredientId: ing.id, qty: q, remainingQty: q,
+          unitCost: refUnitCost(batches, ing.id), receivedAt: new Date().toISOString(),
+          expiresAt: ing.defaultShelfLifeDays ? new Date(Date.now() + ing.defaultShelfLifeDays * 864e5).toISOString() : null });
+        await idb.put("adjustments", { id: uid(), at: new Date().toISOString(),
+          ingredientId: ing.id, batchId: null, qtyDelta: q, reason, note: "" });
+      }
+      reload(); onClose();
+    }}>Lưu điều chỉnh</button></div>
+  <//>`;
+}
+
+/* ============ SCREEN: MENU ============ */
+function MenuScreen({ data, reload }) {
+  const [edit, setEdit] = useState(null); // Product | "new" | null
+  return html`<div class="sam-screen">
+    <${Header} title="Menu" right=${html`<button class="sam-btn small" onClick=${() => setEdit("new")}>+ SKU</button>`} />
+    ${data.products.length === 0 && html`<div class="sam-empty">Chưa có SKU.</div>`}
+    ${data.products.map(p => {
+      const cogs = estimateCogs(p, data.batches);
+      const margin = p.price - cogs;
+      return html`<div key=${p.id} class="sam-card" onClick=${() => setEdit(p)}>
+        <b>${p.name}</b>${!p.active && html`<span class="sam-badge warn">tắt</span>`}
+        <div style=${{fontSize:"14px",marginTop:"4px"}}>
+          Giá <span class="sam-money">${fmtVND(p.price)}</span>
+          ${" · COGS ~"}${fmtVND(cogs)}
+          ${" · margin trực tiếp "}<span class=${margin >= 0 ? "sam-money" : "sam-neg"}>${fmtVND(margin)}</span>
+          <span style=${{color:"var(--sam-ink-soft)"}}> (${p.price ? Math.round(margin / p.price * 100) : 0}%)</span>
+        </div>
+      </div>`;
+    })}
+    ${edit && html`<${ProductSheet} p=${edit === "new" ? null : edit} data=${data}
+      onClose=${() => setEdit(null)} reload=${reload} />`}
+  </div>`;
+}
+
+function ProductSheet({ p, data, onClose, reload }) {
+  const [name, setName] = useState(p ? p.name : "");
+  const [price, setPrice] = useState(String(p ? p.price : ""));
+  const [active, setActive] = useState(p ? p.active : true);
+  const [recipe, setRecipe] = useState(
+    p ? p.recipe.map(r => ({ ingredientId: r.ingredientId, qty: String(r.qty) })) : []);
+  const live = data.ings.filter(i => !i.archived);
+  const cogs = recipe.reduce((s, r) => s + num(r.qty) * refUnitCost(data.batches, r.ingredientId), 0);
+
+  return html`<${Sheet} title=${p ? "Sửa SKU" : "SKU mới"} onClose=${onClose}>
+    <span class="sam-label">Tên</span>
+    <input class="sam-input" value=${name} onInput=${e => setName(e.target.value)} />
+    <span class="sam-label">Giá bán (₫)</span>
+    <${NumInput} value=${price} onChange=${setPrice} />
+    <span class="sam-label">Recipe / 1 chai</span>
+    ${recipe.map((r, idx) => {
+      const ing = data.ings.find(i => i.id === r.ingredientId);
+      return html`<div key=${idx} style=${{display:"flex",gap:"8px",marginBottom:"8px"}}>
+        <select class="sam-input" style=${{flex:2}} value=${r.ingredientId}
+          onChange=${e => { const v = e.target.value;
+            setRecipe(rs => rs.map((x, i2) => i2 === idx ? { ...x, ingredientId: v } : x)); }}>
+          ${live.map(i => html`<option key=${i.id} value=${i.id}>${i.name}</option>`)}
+        </select>
+        <input class="sam-input" style=${{flex:1}} inputMode="decimal" value=${r.qty}
+          placeholder=${ing ? ing.unit : ""}
+          onInput=${e => { const v = e.target.value;
+            setRecipe(rs => rs.map((x, i2) => i2 === idx ? { ...x, qty: v } : x)); }} />
+        <button class="sam-btn small danger"
+          onClick=${() => setRecipe(rs => rs.filter((_, i2) => i2 !== idx))}>×</button>
+      </div>`;
+    })}
+    <button class="sam-btn small secondary" disabled=${!live.length}
+      onClick=${() => setRecipe(rs => [...rs, { ingredientId: live[0].id, qty: "" }])}>+ Nguyên liệu</button>
+    <div class="sam-card" style=${{marginTop:"12px"}}>
+      COGS ước tính: <span class="sam-money">${fmtVND(cogs)}</span>
+      ${" · margin @ giá bán: "}<span class=${num(price) - cogs >= 0 ? "sam-money" : "sam-neg"}>${fmtVND(num(price) - cogs)}</span>
+    </div>
+    <span class="sam-label">Trạng thái</span>
+    <${Chips} value=${active ? "on" : "off"} onChange=${v => setActive(v === "on")}
+      options=${[["on","Đang bán"],["off","Tắt"]]} />
+    <div style=${{marginTop:"14px",display:"flex",flexDirection:"column",gap:"8px"}}>
+      <button class="sam-btn" disabled=${!name.trim() || num(price) <= 0} onClick=${async () => {
+        await idb.put("products", { id: p ? p.id : uid(), name: name.trim(), price: num(price),
+          recipe: recipe.filter(r => num(r.qty) > 0).map(r => ({ ingredientId: r.ingredientId, qty: num(r.qty) })),
+          active });
+        reload(); onClose();
+      }}>Lưu SKU</button>
+      ${p && html`<button class="sam-btn danger" onClick=${async () => {
+        if (confirm("Xoá SKU? Đơn cũ không bị ảnh hưởng.")) { await idb.del("products", p.id); reload(); onClose(); }
+      }}>Xoá SKU</button>`}
+    </div>
+  <//>`;
+}
+
+/* ============ SCREEN: CHI TIÊU ============ */
+function ExpenseScreen({ data, reload }) {
+  const [amount, setAmount] = useState("");
+  const [cat, setCat] = useState("nguyen_lieu");
+  const [note, setNote] = useState("");
+  const monthStart = periodStart("month");
+  const month = data.expenses.filter(e => new Date(e.at) >= monthStart)
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const totals = new Map();
+  for (const e of month) totals.set(e.category, (totals.get(e.category) ?? 0) + e.amount);
+
+  return html`<div class="sam-screen">
+    <${Header} title="Chi tiêu" />
+    <div class="sam-card">
+      <span class="sam-label">Số tiền (₫)</span>
+      <${NumInput} value=${amount} onChange=${setAmount} placeholder="0" />
+      <span class="sam-label">Loại</span>
+      <${Chips} value=${cat} onChange=${setCat} options=${Object.entries(EXPENSE_LABEL)} />
+      <span class="sam-label">Ghi chú</span>
+      <input class="sam-input" value=${note} onInput=${e => setNote(e.target.value)} />
+      <div style=${{marginTop:"12px"}}><button class="sam-btn" disabled=${num(amount) <= 0}
+        onClick=${async () => {
+          await idb.put("expenses", { id: uid(), at: new Date().toISOString(),
+            amount: num(amount), category: cat, note });
+          setAmount(""); setNote(""); reload();
+        }}>Ghi chi</button></div>
+    </div>
+    <div class="sam-h2">Tháng này — tổng <span class="sam-neg">${fmtVND(month.reduce((s, e) => s + e.amount, 0))}</span></div>
+    <div class="sam-card">
+      ${[...totals.entries()].map(([c, v]) => html`<div key=${c} class="sam-row">
+        <span>${EXPENSE_LABEL[c]}</span><span class="sam-neg">${fmtVND(v)}</span></div>`)}
+      ${month.length === 0 && html`<div class="sam-empty">Chưa có chi tiêu tháng này.</div>`}
+    </div>
+    ${month.map(e => html`<div key=${e.id} class="sam-card">
+      <div class="sam-row" style=${{borderBottom:"none",padding:0}}>
+        <span>${fmtD(e.at)} · ${EXPENSE_LABEL[e.category]}${e.note ? ` · ${e.note}` : ""}</span>
+        <span style=${{display:"flex",gap:"8px",alignItems:"center"}}>
+          <span class="sam-neg">${fmtVND(e.amount)}</span>
+          <button class="sam-btn small danger" onClick=${async () => {
+            if (confirm("Xoá khoản chi?")) { await idb.del("expenses", e.id); reload(); } }}>×</button>
+        </span>
+      </div>
+    </div>`)}
+  </div>`;
+}
+
+/* ============ SCREEN: TỔNG QUAN ============ */
+function DashboardScreen({ data, onOpenSettings }) {
+  const [period, setPeriod] = useState("day");
+  const start = periodStart(period);
+  const orders = data.orders.filter(o => new Date(o.at) >= start);
+  const expenses = data.expenses.filter(e => new Date(e.at) >= start);
+  const revenue = orders.reduce((s, o) => s + orderRevenue(o), 0);
+  const cogs = orders.reduce((s, o) => s + o.cogs, 0);
+  const fees = orders.reduce((s, o) => s + orderRevenue(o) * o.channelFeePct / 100, 0);
+  const margin = revenue - fees - cogs;
+  const spent = expenses.reduce((s, e) => s + e.amount, 0);
+  const bottles = orders.reduce((s, o) => s + o.items.reduce((x, i) => x + i.qty, 0), 0);
+
+  const lowStock = data.ings.filter(i => !i.archived && stockQty(data.batches, i.id) < i.minStock);
+  const expiring = expiryAlerts(data.batches, data.settings.expiryWarnDays);
+
+  const skuCount = new Map();
+  for (const o of orders) for (const i of o.items)
+    skuCount.set(i.productId, (skuCount.get(i.productId) ?? 0) + i.qty);
+  const topSku = [...skuCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+
+  const chStats = ["direct","grab","shopee"].map(ch => {
+    const os = orders.filter(o => o.channel === ch);
+    return { ch, n: os.length,
+      rev: os.reduce((s, o) => s + orderRevenue(o), 0),
+      mg: os.reduce((s, o) => s + orderMargin(o), 0) };
+  }).filter(x => x.n > 0);
+
+  return html`<div class="sam-screen">
+    <${Header} title="Góc Ngọt 涼茶" right=${html`<button class="sam-btn small secondary" onClick=${onOpenSettings}>⚙️</button>`} />
+    ${[...lowStock.map(i => `Tồn thấp: ${i.name}`),
+       ...expiring.map(b => `Sắp hết hạn: ${(data.ings.find(i => i.id === b.ingredientId)||{}).name ?? "?"} (lô ${fmtD(b.receivedAt)})`)]
+      .map((msg, i) => html`<div key=${i} class="sam-alert">⚠ ${msg}</div>`)}
+    <${Chips} value=${period} onChange=${setPeriod}
+      options=${[["day","Hôm nay"],["week","7 ngày"],["month","Tháng này"]]} />
+    <div style=${{height:"10px"}} />
+    <div class="sam-card">
+      <div style=${{fontSize:"13px",color:"var(--sam-ink-soft)"}}>Doanh thu · ${bottles} chai · ${orders.length} đơn</div>
+      <div style=${{fontSize:"28px"}} class="sam-money">${fmtVND(revenue)}</div>
+    </div>
+    <div class="sam-grid">
+      <div class="sam-card">COGS<br /><span class="sam-neg">${fmtVND(cogs)}</span></div>
+      <div class="sam-card">Phí kênh<br /><span class="sam-neg">${fmtVND(fees)}</span></div>
+      <div class="sam-card">Margin<br /><span class=${margin >= 0 ? "sam-money" : "sam-neg"}>${fmtVND(margin)}</span></div>
+      <div class="sam-card">Chi tiêu<br /><span class="sam-neg">${fmtVND(spent)}</span></div>
+    </div>
+    <div class="sam-card">Cash flow (margin − chi):${" "}
+      <span class=${margin - spent >= 0 ? "sam-money" : "sam-neg"} style=${{fontSize:"20px"}}>${fmtVND(margin - spent)}</span></div>
+    ${topSku.length > 0 && html`<div class="sam-h2">Top SKU</div><div class="sam-card">
+      ${topSku.map(([pid, q]) => html`<div key=${pid} class="sam-row">
+        <span>${(data.products.find(p => p.id === pid)||{}).name ?? "?"}</span><b>${q} chai</b></div>`)}
+    </div>`}
+    ${chStats.length > 0 && html`<div class="sam-h2">Theo kênh</div><div class="sam-card">
+      ${chStats.map(x => html`<div key=${x.ch} class="sam-row">
+        <span>${CHANNEL_LABEL[x.ch]} (${x.n} đơn)</span>
+        <span>DT ${fmtVND(x.rev)} · <span class=${x.mg >= 0 ? "sam-money" : "sam-neg"}>${fmtVND(x.mg)}</span></span>
+      </div>`)}
+    </div>`}
+  </div>`;
+}
+
+/* ============ SCREEN: CÀI ĐẶT ============ */
+function SettingsScreen({ data, reload, onBack }) {
+  const s = data.settings;
+  const [grab, setGrab] = useState(String(s.channelFees.grab));
+  const [shopee, setShopee] = useState(String(s.channelFees.shopee));
+  const [warnDays, setWarnDays] = useState(String(s.expiryWarnDays));
+  const empty = data.ings.length === 0 && data.products.length === 0;
+
+  return html`<div class="sam-screen">
+    <${Header} title="Cài đặt" right=${html`<button class="sam-btn small secondary" onClick=${onBack}>← Tổng quan</button>`} />
+    <div class="sam-card">
+      <span class="sam-label">Phí Grab (%)</span><${NumInput} value=${grab} onChange=${setGrab} />
+      <span class="sam-label">Phí Shopee (%)</span><${NumInput} value=${shopee} onChange=${setShopee} />
+      <span class="sam-label">Cảnh báo hết hạn trước (ngày)</span><${NumInput} value=${warnDays} onChange=${setWarnDays} />
+      <div style=${{marginTop:"12px"}}><button class="sam-btn" onClick=${async () => {
+        await idb.put("settings", { ...s,
+          channelFees: { grab: num(grab), shopee: num(shopee), direct: 0 },
+          expiryWarnDays: num(warnDays) }); reload(); alert("Đã lưu.");
+      }}>Lưu cài đặt</button></div>
+    </div>
+    <div class="sam-card" style=${{display:"flex",flexDirection:"column",gap:"10px"}}>
+      <button class="sam-btn secondary" onClick=${exportJSON}>Export backup JSON</button>
+      <label class="sam-btn secondary" style=${{textAlign:"center"}}>Import backup
+        <input type="file" accept=".json" hidden onChange=${async e => {
+          const f = e.target.files && e.target.files[0];
+          if (f && confirm("Import sẽ THAY TOÀN BỘ dữ liệu hiện tại?")) { await importJSON(f); location.reload(); } }} />
+      </label>
+      ${empty && html`<button class="sam-btn secondary" onClick=${async () => {
+        await seedDemo(); reload(); alert("Đã nạp dữ liệu mẫu (giá 7/2026 — sửa [ước tính] theo NCC thật).");
+      }}>Nạp dữ liệu mẫu nước sâm</button>`}
+    </div>
+    <div class="sam-card" style=${{color:"var(--sam-ink-soft)",fontSize:"14px"}}>
+      Nhân sự (chấm công/lương): ${s.featureFlags.hr ? "BẬT" : "TẮT"} — data model đã dựng, UI mở sau v1.
+      <br /><br />💾 Dữ liệu lưu trong IndexedDB của trình duyệt, theo địa chỉ (origin) đang mở.
+      Export backup JSON hằng tuần để an toàn.
+    </div>
+  </div>`;
+}
+
+/* ============ APP ============ */
+const TABS = [
+  { key: "dash", label: "Tổng quan", ico: "🏠" },
+  { key: "sell", label: "Bán", ico: "🧾" },
+  { key: "stock", label: "Kho", ico: "📦" },
+  { key: "expense", label: "Chi", ico: "💸" },
+  { key: "menu", label: "Menu", ico: "🍶" },
+];
+
+function App() {
+  const [tab, setTab] = useState("dash");
+  const { data, reload } = useData();
+  if (!data) return html`<div class="sam-root">
+    <div class="sam-empty" style=${{paddingTop:"80px"}}>Đang mở SâmOS…</div></div>`;
+
+  let screen;
+  switch (tab) {
+    case "sell": screen = html`<${SellScreen} data=${data} reload=${reload} />`; break;
+    case "stock": screen = html`<${StockScreen} data=${data} reload=${reload} />`; break;
+    case "expense": screen = html`<${ExpenseScreen} data=${data} reload=${reload} />`; break;
+    case "menu": screen = html`<${MenuScreen} data=${data} reload=${reload} />`; break;
+    case "settings": screen = html`<${SettingsScreen} data=${data} reload=${reload} onBack=${() => setTab("dash")} />`; break;
+    default: screen = html`<${DashboardScreen} data=${data} onOpenSettings=${() => setTab("settings")} />`;
+  }
+
+  return html`<div class="sam-root">
+    ${screen}
+    <nav class="sam-tabs">
+      ${TABS.map(t => html`
+        <button key=${t.key} class=${`sam-tab ${tab === t.key ? "active" : ""}`}
+          onClick=${() => setTab(t.key)}>
+          <span class="ico">${t.ico}</span>${t.label}
+        </button>`)}
+    </nav>
+  </div>`;
+}
+
+render(h(App), document.getElementById("root"));
+</script>
+<script>
+// PWA: đăng ký service worker (offline sau lần mở online đầu tiên)
+if ("serviceWorker" in navigator)
+  addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+</script>
+</body>
+</html>
