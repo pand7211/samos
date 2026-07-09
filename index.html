@@ -99,14 +99,15 @@ const EXPENSE_LABEL = { nguyen_lieu: "Nguyên liệu", packaging: "Packaging",
   ship: "Ship", ads: "Ads", thiet_bi: "Thiết bị", khac: "Khác" };
 
 /* ============ INDEXEDDB ============ */
-const DB_NAME = "samos", DB_VERSION = 1;
+const DB_NAME = "samos", DB_VERSION = 2; // v2: thêm store "outbox" cho sync cloud
 const STORES = ["ingredients","batches","products","orders","adjustments",
   "expenses","staff","shifts","settings"];
+const ALL_STORES = [...STORES, "outbox"];
 function openDB() {
   return new Promise((res, rej) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => { const db = req.result;
-      for (const s of STORES) if (!db.objectStoreNames.contains(s))
+      for (const s of ALL_STORES) if (!db.objectStoreNames.contains(s))
         db.createObjectStore(s, { keyPath: "id" }); };
     req.onsuccess = () => res(req.result);
     req.onerror = () => rej(req.error);
@@ -120,10 +121,92 @@ async function tx(store, mode, fn) {
     r.onerror = () => rej(r.error);
   });
 }
+/* ---- SYNC cloud (Supabase, bảng samos_records) — config lưu localStorage per thiết bị,
+   KHÔNG nằm trong code/GitHub/backup. Last-write-wins theo _ts. ---- */
+const SYNC = {
+  cfg() { return { url: (localStorage.getItem("samos_sync_url") || "").replace(/\/+$/, ""),
+                   key: localStorage.getItem("samos_sync_key") || "" }; },
+  on() { const c = this.cfg(); return !!(c.url && c.key); },
+  state: "off", listeners: new Set(),
+  setState(s) { this.state = s; this.listeners.forEach(f => f(s)); },
+  headers() { const c = this.cfg();
+    return { apikey: c.key, Authorization: "Bearer " + c.key, "Content-Type": "application/json" }; },
+  async queue(store, rowId, data, deleted) {
+    await tx("outbox", "readwrite", os => os.put({ id: uid(), store, rowId: String(rowId),
+      data, deleted, updated_at: new Date().toISOString() }));
+    this.setState("pending"); this.flushSoon();
+  },
+  _t: null,
+  flushSoon() { clearTimeout(this._t); this._t = setTimeout(() => this.flush(), 800); },
+  async flush() {
+    if (!this.on()) return;
+    const items = await tx("outbox", "readonly", os => os.getAll());
+    if (!items.length) { this.setState("ok"); return; }
+    const map = new Map(); // gộp theo record, giữ bản mới nhất
+    for (const it of items) map.set(it.store + "/" + it.rowId, it);
+    const rows = [...map.values()].map(it => ({ store: it.store, id: it.rowId,
+      data: it.data, deleted: it.deleted, updated_at: it.updated_at }));
+    try {
+      const res = await fetch(this.cfg().url + "/rest/v1/samos_records", {
+        method: "POST",
+        headers: { ...this.headers(), Prefer: "resolution=merge-duplicates" },
+        body: JSON.stringify(rows) });
+      if (!res.ok) throw new Error("push " + res.status);
+      for (const it of items) await tx("outbox", "readwrite", os => os.delete(it.id));
+      this.setState("ok");
+    } catch (e) { this.setState("error"); }
+  },
+  async pull() {
+    if (!this.on()) return false;
+    const last = localStorage.getItem("samos_sync_last") || "1970-01-01T00:00:00Z";
+    try {
+      const res = await fetch(this.cfg().url +
+        `/rest/v1/samos_records?updated_at=gt.${encodeURIComponent(last)}&order=updated_at.asc&limit=1000`,
+        { headers: this.headers() });
+      if (!res.ok) throw new Error("pull " + res.status);
+      const rows = await res.json();
+      let changed = false, maxTs = last;
+      for (const r of rows) {
+        if (r.updated_at > maxTs) maxTs = r.updated_at;
+        if (!STORES.includes(r.store)) continue;
+        if (r.deleted) { await idb.del(r.store, r.id, { sync: false }); changed = true; }
+        else if (r.data) {
+          const local = await idb.get(r.store, r.data.id);
+          if (local && local._ts && r.data._ts && local._ts > r.data._ts) continue; // local mới hơn
+          await idb.put(r.store, r.data, { sync: false }); changed = true;
+        }
+      }
+      localStorage.setItem("samos_sync_last", maxTs);
+      this.setState("ok"); return changed;
+    } catch (e) { this.setState("error"); return false; }
+  },
+  async pushAll() { // đẩy toàn bộ data hiện có lên cloud (lần đầu kết nối)
+    for (const s of STORES) {
+      const rows = await idb.getAll(s);
+      for (const row of rows) {
+        const v = row._ts ? row : { ...row, _ts: new Date().toISOString() };
+        if (!row._ts) await idb.put(s, v, { sync: false });
+        await this.queue(s, v.id, v, false);
+      }
+    }
+    await this.flush();
+  },
+};
+
 const idb = {
   getAll: (s) => tx(s, "readonly", os => os.getAll()),
-  put:    (s, v) => tx(s, "readwrite", os => os.put(v)),
-  del:    (s, id) => tx(s, "readwrite", os => os.delete(id)),
+  get:    (s, id) => tx(s, "readonly", os => os.get(id)),
+  put:    async (s, v, opts = {}) => {
+    if (s !== "outbox" && opts.sync !== false && SYNC.on()) {
+      v = { ...v, _ts: new Date().toISOString() };
+      await SYNC.queue(s, v.id, v, false);
+    }
+    return tx(s, "readwrite", os => os.put(v));
+  },
+  del:    async (s, id, opts = {}) => {
+    if (s !== "outbox" && opts.sync !== false && SYNC.on()) await SYNC.queue(s, id, null, true);
+    return tx(s, "readwrite", os => os.delete(id));
+  },
   clear:  (s) => tx(s, "readwrite", os => os.clear()),
 };
 
@@ -307,7 +390,7 @@ function NumInput({ value, onChange, placeholder }) {
 }
 
 /* ============ SCREEN: BÁN ============ */
-function SellScreen({ data, reload }) {
+function SellScreen({ data, reload, staff, onUnlock }) {
   const [cart, setCart] = useState({});
   const [channel, setChannel] = useState("direct");
   const [discount, setDiscount] = useState("");
@@ -365,7 +448,7 @@ function SellScreen({ data, reload }) {
     .sort((a, b) => b.at.localeCompare(a.at));
 
   return html`<div class="sam-screen">
-    <${Header} title="Bán" />
+    <${Header} title="Bán" right=${staff ? html`<button class="sam-btn small secondary" onClick=${onUnlock}>🔓 Quản lý</button>` : null} />
     ${active.length === 0 && html`<div class="sam-empty">Chưa có SKU — tạo ở tab Menu, hoặc nạp dữ liệu mẫu trong Cài đặt.</div>`}
     <div class="sam-grid">
       ${active.map(p => html`<button key=${p.id} class="sam-sku"
@@ -401,7 +484,7 @@ function SellScreen({ data, reload }) {
           </div>
           <div style=${{fontSize:"14px",marginTop:"4px"}}>
             DT <span class="sam-money">${fmtVND(orderRevenue(o))}</span>
-            ${" · margin "}<span class=${orderMargin(o) >= 0 ? "sam-money" : "sam-neg"}>${fmtVND(orderMargin(o))}</span>
+            ${!staff && html`${" · margin "}<span class=${orderMargin(o) >= 0 ? "sam-money" : "sam-neg"}>${fmtVND(orderMargin(o))}</span>`}
           </div>
         </div>
         <button class="sam-btn small danger" onClick=${() => delOrder(o)}>Xoá</button>
@@ -726,11 +809,14 @@ function DashboardScreen({ data, onOpenSettings }) {
 }
 
 /* ============ SCREEN: CÀI ĐẶT ============ */
-function SettingsScreen({ data, reload, onBack }) {
+function SettingsScreen({ data, reload, onBack, onStaffMode }) {
   const s = data.settings;
   const [grab, setGrab] = useState(String(s.channelFees.grab));
   const [shopee, setShopee] = useState(String(s.channelFees.shopee));
   const [warnDays, setWarnDays] = useState(String(s.expiryWarnDays));
+  const [syncUrl, setSyncUrl] = useState(localStorage.getItem("samos_sync_url") || "");
+  const [syncKey, setSyncKey] = useState(localStorage.getItem("samos_sync_key") || "");
+  const [pin, setPin] = useState("");
   const empty = data.ings.length === 0 && data.products.length === 0;
 
   return html`<div class="sam-screen">
@@ -756,10 +842,54 @@ function SettingsScreen({ data, reload, onBack }) {
         await seedDemo(); reload(); alert("Đã nạp dữ liệu mẫu (giá 7/2026 — sửa [ước tính] theo NCC thật).");
       }}>Nạp dữ liệu mẫu nước sâm</button>`}
     </div>
+    <div class="sam-h2">Đồng bộ cloud (Supabase)</div>
+    <div class="sam-card">
+      <span class="sam-label">Project URL (https://xxxx.supabase.co)</span>
+      <input class="sam-input" value=${syncUrl} onInput=${e => setSyncUrl(e.target.value)} placeholder="https://xxxx.supabase.co" />
+      <span class="sam-label">Anon public key</span>
+      <input class="sam-input" value=${syncKey} onInput=${e => setSyncKey(e.target.value)} placeholder="eyJhbGciOi..." />
+      <div style=${{display:"flex",flexDirection:"column",gap:"8px",marginTop:"12px"}}>
+        <button class="sam-btn" disabled=${!syncUrl.trim() || !syncKey.trim()} onClick=${async () => {
+          localStorage.setItem("samos_sync_url", syncUrl.trim());
+          localStorage.setItem("samos_sync_key", syncKey.trim());
+          const ok = await SYNC.pull();
+          if (SYNC.state === "error") { alert("Kết nối lỗi — check URL/key và bảng samos_records đã tạo chưa (chạy supabase-schema.sql)."); return; }
+          alert("Đã kết nối cloud ✓. Nếu máy này đang giữ data chính, bấm tiếp 'Đẩy toàn bộ lên cloud'.");
+          if (ok) reload();
+        }}>Lưu & kết nối</button>
+        <button class="sam-btn secondary" disabled=${!SYNC.on()} onClick=${async () => {
+          await SYNC.pushAll(); alert(SYNC.state === "ok" ? "Đã đẩy toàn bộ data lên cloud ✓" : "Đẩy lỗi — thử lại khi có mạng.");
+        }}>Đẩy toàn bộ lên cloud (lần đầu)</button>
+        <button class="sam-btn danger" disabled=${!SYNC.on()} onClick=${() => {
+          if (confirm("Tắt sync trên máy này? (data local giữ nguyên)")) {
+            localStorage.removeItem("samos_sync_url"); localStorage.removeItem("samos_sync_key");
+            localStorage.removeItem("samos_sync_last"); SYNC.setState("off"); reload(); }
+        }}>Tắt sync máy này</button>
+      </div>
+      <div style=${{fontSize:"12px",color:"var(--sam-ink-soft)",marginTop:"8px"}}>
+        Trạng thái: ${SYNC.state === "ok" ? "✅ đã đồng bộ" : SYNC.state === "pending" ? "🔄 đang đẩy..." : SYNC.state === "error" ? "⚠️ lỗi mạng/config" : "⚫ tắt"}.
+        Key chỉ lưu trên máy này — không nằm trong backup/GitHub.
+      </div>
+    </div>
+    <div class="sam-h2">Chế độ nhân viên</div>
+    <div class="sam-card">
+      <div style=${{fontSize:"13px",color:"var(--sam-ink-soft)",marginBottom:"8px"}}>
+        Bật lên: chỉ còn tab Bán · Kho · Chi — ẩn Menu (công thức), Tổng quan (margin) và Cài đặt. Thoát bằng PIN.
+      </div>
+      <span class="sam-label">PIN quản lý (4–6 số)${s.pin ? " — đã đặt ✓" : ""}</span>
+      <input class="sam-input" inputMode="numeric" value=${pin} onInput=${e => setPin(e.target.value)} placeholder=${s.pin ? "Nhập PIN mới để đổi" : "Ví dụ: 2468"} />
+      <div style=${{display:"flex",gap:"8px",marginTop:"12px"}}>
+        <button class="sam-btn small" disabled=${pin.trim().length < 4} onClick=${async () => {
+          await idb.put("settings", { ...s, pin: pin.trim() }); setPin(""); reload(); alert("Đã lưu PIN.");
+        }}>Lưu PIN</button>
+        <button class="sam-btn small secondary" disabled=${!s.pin} onClick=${() => {
+          if (confirm("Bật chế độ nhân viên trên máy này?")) onStaffMode();
+        }}>Bật chế độ nhân viên</button>
+      </div>
+    </div>
     <div class="sam-card" style=${{color:"var(--sam-ink-soft)",fontSize:"14px"}}>
       Nhân sự (chấm công/lương): ${s.featureFlags.hr ? "BẬT" : "TẮT"} — data model đã dựng, UI mở sau v1.
-      <br /><br />💾 Dữ liệu lưu trong IndexedDB của trình duyệt, theo địa chỉ (origin) đang mở.
-      Export backup JSON hằng tuần để an toàn.
+      <br /><br />💾 Dữ liệu lưu trong trình duyệt của từng thiết bị (IndexedDB). Bật sync cloud để nhiều máy cùng nhìn 1 nguồn. Export backup JSON hằng tuần để an toàn.
     </div>
   </div>`;
 }
@@ -774,26 +904,59 @@ const TABS = [
 ];
 
 function App() {
-  const [tab, setTab] = useState("dash");
+  const [staff, setStaff] = useState(localStorage.getItem("samos_staff") === "1");
+  const [tab, setTab] = useState(staff ? "sell" : "dash");
+  const [syncState, setSyncState] = useState(SYNC.on() ? "pending" : "off");
   const { data, reload } = useData();
+
+  useEffect(() => {
+    const f = (s) => setSyncState(s);
+    SYNC.listeners.add(f);
+    let timer;
+    if (SYNC.on()) {
+      SYNC.pull().then(ch => { if (ch) reload(); });
+      SYNC.flush();
+      timer = setInterval(async () => {
+        await SYNC.flush();
+        const ch = await SYNC.pull();
+        if (ch) reload();
+      }, 30000);
+    } else SYNC.setState("off");
+    return () => { SYNC.listeners.delete(f); clearInterval(timer); };
+  }, [reload]);
+
   if (!data) return html`<div class="sam-root">
     <div class="sam-empty" style=${{paddingTop:"80px"}}>Đang mở SâmOS…</div></div>`;
 
+  const enterStaff = () => { localStorage.setItem("samos_staff", "1"); setStaff(true); setTab("sell"); };
+  const exitStaff = () => {
+    const p = prompt("Nhập PIN quản lý:");
+    if (p && data.settings.pin && p === data.settings.pin) {
+      localStorage.removeItem("samos_staff"); setStaff(false); setTab("dash");
+    } else if (p !== null) alert("Sai PIN.");
+  };
+
+  const visibleTabs = staff ? TABS.filter(t => ["sell","stock","expense"].includes(t.key)) : TABS;
+  const safeTab = staff && !["sell","stock","expense"].includes(tab) ? "sell" : tab;
+
   let screen;
-  switch (tab) {
-    case "sell": screen = html`<${SellScreen} data=${data} reload=${reload} />`; break;
+  switch (safeTab) {
+    case "sell": screen = html`<${SellScreen} data=${data} reload=${reload} staff=${staff} onUnlock=${exitStaff} />`; break;
     case "stock": screen = html`<${StockScreen} data=${data} reload=${reload} />`; break;
     case "expense": screen = html`<${ExpenseScreen} data=${data} reload=${reload} />`; break;
     case "menu": screen = html`<${MenuScreen} data=${data} reload=${reload} />`; break;
-    case "settings": screen = html`<${SettingsScreen} data=${data} reload=${reload} onBack=${() => setTab("dash")} />`; break;
+    case "settings": screen = html`<${SettingsScreen} data=${data} reload=${reload} onBack=${() => setTab("dash")} onStaffMode=${enterStaff} />`; break;
     default: screen = html`<${DashboardScreen} data=${data} onOpenSettings=${() => setTab("settings")} />`;
   }
 
+  const dotColor = { ok: "#3F7A3F", pending: "#B8862B", error: "#B03A2E" }[syncState];
+
   return html`<div class="sam-root">
+    ${dotColor && html`<div title="sync" style=${{position:"fixed",top:"10px",right:"10px",width:"10px",height:"10px",borderRadius:"99px",background:dotColor,zIndex:50}} />`}
     ${screen}
     <nav class="sam-tabs">
-      ${TABS.map(t => html`
-        <button key=${t.key} class=${`sam-tab ${tab === t.key ? "active" : ""}`}
+      ${visibleTabs.map(t => html`
+        <button key=${t.key} class=${`sam-tab ${safeTab === t.key ? "active" : ""}`}
           onClick=${() => setTab(t.key)}>
           <span class="ico">${t.ico}</span>${t.label}
         </button>`)}
