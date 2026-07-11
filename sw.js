@@ -1,7 +1,7 @@
 /* Góc Ngọt SâmOS — service worker v1
    Chiến lược: cache-first + refresh nền. App shell + module esm.sh đều được cache
    → mở app offline hoàn toàn sau lần chạy online đầu tiên. IndexedDB không bị ảnh hưởng. */
-const CACHE = "gocngot-v2"; // bump mỗi lần update app — SW cũ tự dọn cache cũ
+const CACHE = "gocngot-v3"; // bump 10/7: bỏ 涼茶 khỏi header + icon mới (khi có logo v2)
 const CORE = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
