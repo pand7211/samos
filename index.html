@@ -776,7 +776,7 @@ function DashboardScreen({ data, onOpenSettings }) {
   }).filter(x => x.n > 0);
 
   return html`<div class="sam-screen">
-    <${Header} title="Góc Ngọt 涼茶" right=${html`<button class="sam-btn small secondary" onClick=${onOpenSettings}>⚙️</button>`} />
+    <${Header} title="Góc Ngọt" right=${html`<button class="sam-btn small secondary" onClick=${onOpenSettings}>⚙️</button>`} />
     ${[...lowStock.map(i => `Tồn thấp: ${i.name}`),
        ...expiring.map(b => `Sắp hết hạn: ${(data.ings.find(i => i.id === b.ingredientId)||{}).name ?? "?"} (lô ${fmtD(b.receivedAt)})`)]
       .map((msg, i) => html`<div key=${i} class="sam-alert">⚠ ${msg}</div>`)}
