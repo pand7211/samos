@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#F7F1E3" />
+<title>Đặt chai sâm — Góc Ngọt</title>
+<meta name="description" content="Đặt trước chai nước sâm mía lau bông cúc 330ml của Góc Ngọt, nấu theo mẻ tại Hội An." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+/* Brand Góc Ngọt (Brand-Guidelines §3): ivory #F7F1E3 · đỏ bã trầu #8E3A2D · rêu #3F5233 · gold #B8862B
+   Không đen tuyền, không trắng tinh, không gradient, không chữ Hán. */
+:root{--ivory:#F7F1E3;--paper:#FBF7EC;--line:#E6DCC6;--red:#8E3A2D;--moss:#3F5233;--gold:#B8862B;--soft:#6E6046;--err:#B03A2E}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ivory);color:var(--moss);font:16px/1.5 "Be Vietnam Pro",-apple-system,sans-serif}
+.wrap{max-width:480px;margin:0 auto;padding:20px 18px calc(28px + env(safe-area-inset-bottom))}
+header{text-align:center;margin-bottom:14px}
+header img{width:132px;height:132px;object-fit:contain}
+.wordmark{font:800 30px/1 "Baloo 2",sans-serif;color:var(--red);letter-spacing:.5px;margin-top:4px}
+.tag{font-size:13px;color:var(--soft);letter-spacing:1.5px;text-transform:uppercase;margin-top:4px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+.batch-title{font:700 20px/1.2 "Baloo 2",sans-serif;color:var(--red);margin:0 0 6px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.fact{background:var(--ivory);border-radius:10px;padding:8px 10px}
+.fact b{display:block;font:700 18px/1.2 "Baloo 2",sans-serif;color:var(--moss)}
+.fact span{font-size:12px;color:var(--soft)}
+.fact b.gold{color:var(--gold)}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+input[type=text],input[type=tel],textarea,select{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:12px;
+  padding:11px 12px;font:16px "Be Vietnam Pro",sans-serif;color:var(--moss);background:var(--ivory)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--moss)}
+textarea{min-height:72px;resize:vertical}
+.qty{display:flex;align-items:center;gap:10px}
+.qty button{width:48px;height:48px;border-radius:12px;border:1.5px solid var(--moss);background:transparent;color:var(--moss);font:700 24px "Baloo 2";cursor:pointer}
+.qty output{flex:1;text-align:center;font:800 28px "Baloo 2";color:var(--moss)}
+.total{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.total b{font:800 24px "Baloo 2";color:var(--gold)}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:14px;font-weight:400;margin-top:16px;color:var(--soft)}
+.consent input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--moss);flex:none}
+.cta{width:100%;min-height:54px;margin-top:16px;border:none;border-radius:14px;background:var(--red);color:var(--ivory);
+  font:700 19px "Baloo 2",sans-serif;cursor:pointer}
+.cta:disabled{opacity:.5}
+.note{font-size:13px;color:var(--soft);margin-top:10px;text-align:center}
+.err{color:var(--err);font-size:14px;margin-top:10px;min-height:1em}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.center{text-align:center}
+.big{font:800 26px/1.2 "Baloo 2",sans-serif;color:var(--red);margin:6px 0}
+.zalo{display:inline-block;margin-top:10px;padding:12px 18px;border-radius:12px;border:1.5px solid var(--moss);color:var(--moss);font-weight:600;text-decoration:none}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="../icon-192.png" alt="Góc Ngọt" onerror="this.style.display='none'" />
+    <div class="wordmark">Góc Ngọt</div>
+    <div class="tag">Nước sâm Hội An · nấu theo mẻ</div>
+  </header>
+
+  <div id="v-loading" class="card center">Đang mở mẻ…</div>
+
+  <div id="v-none" class="card center hidden">
+    <div class="big">Chưa có mẻ đang mở</div>
+    <div>Mẻ tới Góc Ngọt sẽ báo trên Facebook và Instagram.</div>
+  </div>
+
+  <div id="v-down" class="card center hidden">
+    <div class="big">Trang đặt đang tạm nghỉ</div>
+    <div>Anh/chị nhắn Góc Ngọt qua Zalo giúp, tiệm ghi đơn tay ngay.</div>
+    <a id="zalo-link" class="zalo" href="#">Nhắn Zalo Góc Ngọt</a>
+  </div>
+
+  <form id="v-form" class="hidden" novalidate>
+    <div class="card">
+      <h1 class="batch-title" id="b-label"></h1>
+      <div>Sâm mía lau bông cúc · chai 330ml · không đá</div>
+      <div class="facts">
+        <div class="fact"><span>Ngày giao</span><b id="b-date"></b></div>
+        <div class="fact"><span>Còn lại</span><b id="b-left"></b></div>
+        <div class="fact"><span>Giá</span><b class="gold" id="b-price"></b></div>
+        <div class="fact"><span>Trả tiền</span><b>Khi nhận</b></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label for="f-name">Tên anh/chị</label>
+      <input id="f-name" type="text" autocomplete="name" maxlength="60" required />
+      <label for="f-phone">Số điện thoại / Zalo</label>
+      <input id="f-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" required />
+      <label>Số chai</label>
+      <div class="qty">
+        <button type="button" id="q-minus" aria-label="Bớt 1 chai">−</button>
+        <output id="q-val">1</output>
+        <button type="button" id="q-plus" aria-label="Thêm 1 chai">+</button>
+      </div>
+      <div id="pickup-wrap">
+        <label for="f-pickup">Chỗ nhận</label>
+        <select id="f-pickup"></select>
+      </div>
+      <label for="f-note">Ghi chú (không bắt buộc)</label>
+      <textarea id="f-note" maxlength="300" placeholder="Ví dụ: tầng 3, nhận sau 2 giờ chiều"></textarea>
+      <div class="hp" aria-hidden="true"><label>Để trống ô này<input id="f-hp" type="text" tabindex="-1" autocomplete="off" /></label></div>
+      <div class="total"><span>Tạm tính</span><b id="t-total"></b></div>
+      <label class="consent"><input id="f-consent" type="checkbox" />
+        <span>Tôi đồng ý cho Góc Ngọt dùng tên và số điện thoại này để giao hàng mẻ này.</span></label>
+      <div class="err" id="f-err" role="alert"></div>
+      <button class="cta" id="f-submit" type="submit">Đặt chai</button>
+      <div class="note">Góc Ngọt chỉ dùng tên và số điện thoại để giao hàng.</div>
+    </div>
+  </form>
+
+  <div id="v-done" class="card center hidden">
+    <div class="big">Đã nhận đơn</div>
+    <div id="d-sum"></div>
+    <div class="note">Trả tiền khi nhận. Cần đổi đơn thì nhắn Góc Ngọt qua Zalo.</div>
+  </div>
+</div>
+
+<script>
+/* ===== CẤU HÌNH — anh sửa 2 dòng này ===== */
+const FUNCTION_URL = "https://luydqpuikqxlxfasowaf.supabase.co/functions/v1/preorder";
+const ZALO_PHONE = ""; // [cần anh điền] số Zalo của tiệm, ví dụ "0905123456"
+/* ========================================= */
+
+const DEMO = new URLSearchParams(location.search).has("demo"); // ?demo=1 : xem thử, không gửi gì đi
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => new Intl.NumberFormat("vi-VN").format(n) + "đ";
+const fmtDate = (s) => { const [y, m, d] = s.split("-").map(Number);
+  const wd = ["CN","T2","T3","T4","T5","T6","T7"][new Date(y, m - 1, d).getDay()];
+  return `${wd} ${String(d).padStart(2,"0")}/${String(m).padStart(2,"0")}`; };
+const show = (id) => ["v-loading","v-none","v-down","v-form","v-done"].forEach(v => $(v).classList.toggle("hidden", v !== id));
+if (ZALO_PHONE) $("zalo-link").href = "https://zalo.me/" + ZALO_PHONE; else $("zalo-link").classList.add("hidden");
+
+let batch = null, qty = 1;
+async function api(method, body) {
+  if (DEMO) {
+    await new Promise(r => setTimeout(r, 300));
+    if (method === "GET") return { ok: true, batches: [{ id: "demo", label: "Mẻ người quen 1", deliverDate: "2027-01-16",
+      price: 20000, remaining: 24, pickupPoints: ["Tại công ty"] }] };
+    return { ok: true, id: "demo", qty: body.qty, total: body.qty * 20000, deliverDate: "2027-01-16", pickup: body.pickup || "Tại công ty" };
+  }
+  const res = await fetch(FUNCTION_URL, { method, headers: body ? { "content-type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined });
+  const j = await res.json().catch(() => ({ ok: false, code: "server" }));
+  if (res.status >= 500) throw new Error("down");
+  return j;
+}
+function paint() {
+  $("q-val").textContent = qty;
+  $("t-total").textContent = fmt(qty * batch.price);
+  $("q-minus").disabled = qty <= 1;
+  $("q-plus").disabled = qty >= Math.min(12, batch.remaining);
+}
+async function load() {
+  show("v-loading");
+  try {
+    const j = await api("GET");
+    if (!j.ok || !j.batches.length) return show("v-none");
+    batch = j.batches[0];
+    if (batch.remaining <= 0) { show("v-none"); $("v-none").querySelector(".big").textContent = batch.label + " đã hết chai"; return; }
+    $("b-label").textContent = batch.label;
+    $("b-date").textContent = fmtDate(batch.deliverDate);
+    $("b-left").textContent = batch.remaining + " chai";
+    $("b-price").textContent = fmt(batch.price);
+    const sel = $("f-pickup"); sel.innerHTML = "";
+    batch.pickupPoints.forEach(p => { const o = document.createElement("option"); o.value = o.textContent = p; sel.appendChild(o); });
+    $("pickup-wrap").classList.toggle("hidden", batch.pickupPoints.length <= 1);
+    $("b-date").title = batch.deliverDate;
+    qty = 1; paint(); show("v-form");
+  } catch { show("v-down"); }
+}
+$("q-minus").onclick = () => { if (qty > 1) { qty--; paint(); } };
+$("q-plus").onclick = () => { if (qty < Math.min(12, batch.remaining)) { qty++; paint(); } };
+$("v-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const err = $("f-err"); err.textContent = "";
+  const name = $("f-name").value.trim(), phone = $("f-phone").value.trim();
+  if (name.length < 2) return err.textContent = "Anh/chị điền giúp tên.";
+  if (!/^(\+?84|0)[35789][\d\s.]{8,12}$/.test(phone.replace(/\s/g, ""))) return err.textContent = "Số điện thoại chưa đúng.";
+  if (!$("f-consent").checked) return err.textContent = "Anh/chị tick ô đồng ý giúp để Góc Ngọt giao hàng.";
+  const btn = $("f-submit"); btn.disabled = true; btn.textContent = "Đang gửi…";
+  try {
+    const j = await api("POST", { name, phone, qty, pickup: $("f-pickup").value, note: $("f-note").value,
+      batchId: batch.id, hp: $("f-hp").value, consent: true });
+    if (j.ok) {
+      $("d-sum").innerHTML = "";
+      const line = document.createElement("div");
+      line.textContent = `${j.qty} chai · ${fmt(j.total)} · giao ${fmtDate(j.deliverDate)} · ${j.pickup}`;
+      $("d-sum").appendChild(line); show("v-done");
+    } else {
+      err.textContent = j.msg || "Chưa gửi được, thử lại giúp.";
+      if (j.code === "full" || j.code === "closed") setTimeout(load, 1500);
+    }
+  } catch { show("v-down"); }
+  finally { btn.disabled = false; btn.textContent = "Đặt chai"; }
+};
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+# Giữ project Supabase "Góc Ngọt" không bị ngủ (free plan ngủ sau 7 ngày ít hoạt động DB).
+# Đặt file này vào repo pand7211/samos tại .github/workflows/keepalive.yml.
+# - Mỗi ngày 09:00 VN gọi ?ping=1 → function chạy 1 câu SELECT thật trên DB.
+# - Ping lỗi → run báo đỏ → GitHub gửi mail cho chủ repo (cài đặt mặc định).
+# - GitHub tắt lịch chạy của repo public sau 60 ngày repo không có hoạt động → cứ 45 ngày
+#   workflow tự commit file .keepalive để repo luôn "có hoạt động".
+name: keepalive
+on:
+  schedule:
+    - cron: "0 2 * * *"   # 02:00 UTC = 09:00 giờ VN
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase qua function preorder
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o body.json -w "%{http_code}" "https://luydqpuikqxlxfasowaf.supabase.co/functions/v1/preorder?ping=1")
+            echo "lần $i: HTTP $code $(cat body.json)"
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "::error::Supabase không trả lời ping — mở dashboard kiểm tra project có đang ngủ không"
+          exit 1
+      - uses: actions/checkout@v4
+      - name: Commit .keepalive nếu repo im quá 45 ngày
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          if [ $(( (now - last) / 86400 )) -ge 45 ]; then
+            date -u +%FT%TZ > .keepalive
+            git config user.name "keepalive-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .keepalive && git commit -m "keepalive" && git push
+          else
+            echo "Repo còn hoạt động gần đây, không cần commit."
+          fi
