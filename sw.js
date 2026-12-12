@@ -1,7 +1,8 @@
-/* Góc Ngọt SâmOS — service worker v1
-   Chiến lược: cache-first + refresh nền. App shell + module esm.sh đều được cache
-   → mở app offline hoàn toàn sau lần chạy online đầu tiên. IndexedDB không bị ảnh hưởng. */
-const CACHE = "gocngot-v3"; // bump 10/7: bỏ 涼茶 khỏi header + icon mới (khi có logo v2)
+/* Góc Ngọt SâmOS — service worker
+   Chiến lược: cache-first + refresh nền cho app shell và module esm.sh → mở offline sau lần chạy online đầu.
+   v4 (Việc B, 12/2026): KHÔNG cache gọi Supabase (sync + form đặt) và trang /dat/ — trước đây mọi GET đều
+   qua cache, nên số "còn lại" hoặc dữ liệu kéo về có thể là bản cũ. */
+const CACHE = "gocngot-v4";
 const CORE = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -16,8 +17,13 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+const SKIP = (url) =>
+  url.hostname.endsWith(".supabase.co") ||            // dữ liệu sống: luôn đi mạng
+  (url.origin === self.location.origin && url.pathname.includes("/dat/")); // form khách
+
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+  if (SKIP(new URL(e.request.url))) return;
   e.respondWith(
     caches.match(e.request).then((hit) => {
       const refresh = fetch(e.request)

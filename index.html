@@ -92,23 +92,26 @@ const html = htm.bind(h);
 
 /* ============ CONSTANTS ============ */
 const DEFAULT_SETTINGS = { id: "settings",
-  channelFees: { grab: 25, shopee: 16, direct: 0 },
+  channelFees: { grab: 25, shopee: 16, direct: 0, online: 0 },
   expiryWarnDays: 2, featureFlags: { hr: false } };
-const CHANNEL_LABEL = { direct: "Trực tiếp", grab: "Grab", shopee: "Shopee" };
+const CHANNEL_LABEL = { direct: "Trực tiếp", grab: "Grab", shopee: "Shopee", online: "Online" };
 const EXPENSE_LABEL = { nguyen_lieu: "Nguyên liệu", packaging: "Packaging",
   ship: "Ship", ads: "Ads", thiet_bi: "Thiết bị", khac: "Khác" };
 
 /* ============ INDEXEDDB ============ */
-const DB_NAME = "samos", DB_VERSION = 2; // v2: thêm store "outbox" cho sync cloud
+const DB_NAME = "samos", DB_VERSION = 3; // v2: outbox · v3 (Việc B): preorders + preorder_batches
 const STORES = ["ingredients","batches","products","orders","adjustments",
-  "expenses","staff","shifts","settings"];
+  "expenses","staff","shifts","settings","preorders","preorder_batches"];
 const ALL_STORES = [...STORES, "outbox"];
 function openDB() {
   return new Promise((res, rej) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => { const db = req.result;
+    req.onupgradeneeded = (e) => { const db = req.result;
       for (const s of ALL_STORES) if (!db.objectStoreNames.contains(s))
-        db.createObjectStore(s, { keyPath: "id" }); };
+        db.createObjectStore(s, { keyPath: "id" });
+      // v3: bản cũ đã nhảy mốc sync qua các dòng thuộc store lạ (preorders…) → kéo lại từ đầu 1 lần.
+      // LWW theo _ts giữ nguyên dữ liệu máy này nếu mới hơn.
+      if (e.oldVersion < 3) localStorage.removeItem("samos_sync_last"); };
     req.onsuccess = () => res(req.result);
     req.onerror = () => rej(req.error);
   });
@@ -263,6 +266,41 @@ function periodStart(p, now = new Date()) {
   return d;
 }
 
+/* ============ TẠO ĐƠN (dùng chung: quầy + đặt trước) — logic giữ nguyên bản 14/14 tests ============ */
+async function createOrder({ channel, items, discount = 0, note = "", settings, products, ings, extra = {} }) {
+  const need = new Map();
+  for (const it of items) {
+    const p = products.find(x => x.id === it.productId);
+    for (const r of p.recipe) need.set(r.ingredientId, (need.get(r.ingredientId) ?? 0) + r.qty * it.qty);
+  }
+  const fresh = await idb.getAll("batches"); // kho mới nhất, kể cả khi giao nhiều đơn liền tay
+  let batches = fresh.map(b => ({ ...b }));
+  const allDeductions = []; let cogs = 0; const warns = [];
+  for (const [ingId, qty] of need) {
+    const { deductions, updated, shortage } = deductFIFO(batches, ingId, qty);
+    for (const u of updated) batches = batches.map(b => b.id === u.id ? u : b);
+    allDeductions.push(...deductions);
+    cogs += deductions.reduce((s, d) => s + d.qty * d.unitCost, 0);
+    if (shortage > 0) {
+      const ingName = (ings.find(i => i.id === ingId) || {}).name ?? "?";
+      const latest = fresh.filter(b => b.ingredientId === ingId)
+        .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))[0];
+      cogs += shortage * (latest ? latest.unitCost : 0);
+      warns.push(`${ingName}: thiếu ${shortage}`);
+      await idb.put("adjustments", { id: uid(), at: new Date().toISOString(),
+        ingredientId: ingId, batchId: null, qtyDelta: shortage, reason: "kiem_kho",
+        note: "Auto: bán vượt tồn — đối chiếu lại kho" });
+    }
+  }
+  const changed = new Set(allDeductions.map(d => d.batchId));
+  for (const b of batches) if (changed.has(b.id)) await idb.put("batches", b);
+  const order = { id: uid(), at: new Date().toISOString(), channel, items,
+    discount: num(discount), channelFeePct: settings.channelFees[channel] ?? 0,
+    cogs, deductions: allDeductions, note, ...extra };
+  await idb.put("orders", order);
+  return { order, warns };
+}
+
 /* ============ BACKUP ============ */
 async function exportJSON() {
   const dump = {};
@@ -299,10 +337,8 @@ async function seedDemo() {
     ngoRi:    mk("Rễ ngò rí [ước tính 40k/kg]", "kg", 0.1, 5),
     duongPhen: mk("Đường phèn vàng QN [ước tính 35k/kg]", "kg", 1, 365),
     hatChia:  mk("Hạt chia [ước tính 120k/kg]", "kg", 0.2, 365),
-    suongSao: mk("Sương sáo (phần, tự nấu) [ước tính 2k]", "phần", 10, 3),
-    lyGiay:   mk("Ly giấy 200ml + nắp [ước tính 0.8k]", "cái", 50, 0),
-    chai330:  mk("Chai PET 330ml + nắp [ước tính 1.5k]", "cái", 50, 0),
-    chai500:  mk("Chai PET 500ml + nắp [ước tính 1.8k]", "cái", 30, 0),
+    lyGiay:   mk("Ly giấy ~260ml + nắp [ước tính 0.8k]", "cái", 50, 0),
+    chai330:  mk("Chai PET 330ml + nắp [2.2k thật]", "cái", 50, 0),
     nhan:     mk("Tem nhãn + day-dot [ước tính 0.7k]", "cái", 50, 0),
     tiramisu: mk("Tiramisu hũ (bếp co-founder) [ước tính 18k]", "hũ", 5, 3),
   };
@@ -320,25 +356,21 @@ async function seedDemo() {
   await idb.put("batches", batch(ing.ngoRi, 0.2, 40000));
   await idb.put("batches", batch(ing.duongPhen, 2, 35000));
   await idb.put("batches", batch(ing.hatChia, 0.5, 120000));
-  await idb.put("batches", batch(ing.suongSao, 20, 2000));
   await idb.put("batches", batch(ing.lyGiay, 200, 800));
-  await idb.put("batches", batch(ing.chai330, 200, 1500));
-  await idb.put("batches", batch(ing.chai500, 100, 1800));
+  await idb.put("batches", batch(ing.chai330, 200, 2200));
   await idb.put("batches", batch(ing.nhan, 300, 700));
   await idb.put("batches", batch(ing.tiramisu, 20, 18000));
   const r = (i, qty) => ({ ingredientId: i.id, qty });
-  // Nền sâm per SKU = tỷ lệ batch 20L: 200ml = ×0.01 · 330ml = ×0.0165 · 500ml = ×0.025
+  // Nền sâm per SKU = tỷ lệ batch 20L. LY ~260ml = 150ml sâm CỐT ĐẬM +27.5% ≈ 191ml-equiv → ×0.0096 · CHAI 330ml = ×0.0165. (500ml đã bỏ 4/8/2026)
   const samBase = (k) => [r(ing.miaLau, 4*k), r(ing.reTranh, .3*k), r(ing.rauBap, .2*k),
     r(ing.laHan, 8*k), r(ing.bongCuc, .15*k), r(ing.laDua, .1*k), r(ing.ngoRi, .05*k),
     r(ing.duongPhen, 1*k)];
   const products = [
-    { id: uid(), name: "Ly sâm 200ml (mồi)", price: 10000, active: true,
-      recipe: [...samBase(.01), r(ing.lyGiay,1)] },
-    { id: uid(), name: "Sâm chai 330ml + hạt chia", price: 15000, active: true,
+    { id: uid(), name: "Ly sâm ~260ml (đá + chia)", price: 15000, active: true,
+      recipe: [...samBase(.0096), r(ing.hatChia,.003), r(ing.lyGiay,1)] },
+    { id: uid(), name: "Sâm chai 330ml (không đá, mang về)", price: 20000, active: true,
       recipe: [...samBase(.0165), r(ing.hatChia,.005), r(ing.chai330,1), r(ing.nhan,1)] },
-    { id: uid(), name: "Sâm chai 500ml + chia + sương sáo", price: 25000, active: true,
-      recipe: [...samBase(.025), r(ing.hatChia,.005), r(ing.suongSao,1), r(ing.chai500,1), r(ing.nhan,1)] },
-    { id: uid(), name: "Tiramisu (giới hạn 20 hũ/ngày)", price: 35000, active: true,
+    { id: uid(), name: "Tiramisu (giới hạn 20 hũ/ngày)", price: 60000, active: true,
       recipe: [r(ing.tiramisu,1)] },
   ];
   for (const p of products) await idb.put("products", p);
@@ -348,14 +380,14 @@ async function seedDemo() {
 function useData() {
   const [data, setData] = useState(null);
   const reload = useCallback(async () => {
-    const [ings, batches, products, orders, adjustments, expenses, settingsRows] =
+    const [ings, batches, products, orders, adjustments, expenses, settingsRows, preorders, preorderBatches] =
       await Promise.all([
         idb.getAll("ingredients"), idb.getAll("batches"), idb.getAll("products"),
         idb.getAll("orders"), idb.getAll("adjustments"), idb.getAll("expenses"),
-        idb.getAll("settings")]);
+        idb.getAll("settings"), idb.getAll("preorders"), idb.getAll("preorder_batches")]);
     let settings = settingsRows[0];
     if (!settings) { settings = DEFAULT_SETTINGS; await idb.put("settings", settings); }
-    setData({ ings, batches, products, orders, adjustments, expenses, settings });
+    setData({ ings, batches, products, orders, adjustments, expenses, settings, preorders, preorderBatches });
   }, []);
   useEffect(() => { reload(); }, [reload]);
   return { data, reload };
@@ -403,33 +435,8 @@ function SellScreen({ data, reload, staff, onUnlock }) {
       return { productId: pid, qty, unitPrice: p.price };
     });
     if (!items.length) return;
-    const need = new Map();
-    for (const it of items) {
-      const p = data.products.find(x => x.id === it.productId);
-      for (const r of p.recipe) need.set(r.ingredientId, (need.get(r.ingredientId) ?? 0) + r.qty * it.qty);
-    }
-    let batches = data.batches.map(b => ({ ...b }));
-    const allDeductions = []; let cogs = 0; const warns = [];
-    for (const [ingId, qty] of need) {
-      const { deductions, updated, shortage } = deductFIFO(batches, ingId, qty);
-      for (const u of updated) batches = batches.map(b => b.id === u.id ? u : b);
-      allDeductions.push(...deductions);
-      cogs += deductions.reduce((s, d) => s + d.qty * d.unitCost, 0);
-      if (shortage > 0) {
-        const ingName = (data.ings.find(i => i.id === ingId) || {}).name ?? "?";
-        const latest = data.batches.filter(b => b.ingredientId === ingId)
-          .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))[0];
-        cogs += shortage * (latest ? latest.unitCost : 0);
-        warns.push(`${ingName}: thiếu ${shortage}`);
-        await idb.put("adjustments", { id: uid(), at: new Date().toISOString(),
-          ingredientId: ingId, batchId: null, qtyDelta: shortage, reason: "kiem_kho",
-          note: "Auto: bán vượt tồn — đối chiếu lại kho" });
-      }
-    }
-    for (const b of batches) await idb.put("batches", b);
-    await idb.put("orders", { id: uid(), at: new Date().toISOString(), channel, items,
-      discount: num(discount), channelFeePct: data.settings.channelFees[channel],
-      cogs, deductions: allDeductions, note: "" });
+    const { warns } = await createOrder({ channel, items, discount, settings: data.settings,
+      products: data.products, ings: data.ings });
     if (warns.length) alert("⚠ Bán vượt tồn kho:\n" + warns.join("\n"));
     setCart({}); setDiscount(""); reload();
   };
@@ -440,7 +447,10 @@ function SellScreen({ data, reload, staff, onUnlock }) {
       const b = data.batches.find(x => x.id === d.batchId);
       if (b) await idb.put("batches", { ...b, remainingQty: b.remainingQty + d.qty });
     }
-    await idb.del("orders", o.id); reload();
+    await idb.del("orders", o.id);
+    for (const p of data.preorders.filter(x => x.orderId === o.id))
+      await idb.put("preorders", { ...p, status: "new", orderId: null, deliveredAt: null });
+    reload();
   };
 
   const today = periodStart("day");
@@ -468,7 +478,7 @@ function SellScreen({ data, reload, staff, onUnlock }) {
         })}
         <span class="sam-label">Kênh</span>
         <${Chips} value=${channel} onChange=${setChannel}
-          options=${[["direct","Trực tiếp"],["grab","Grab"],["shopee","Shopee"]]} />
+          options=${[["direct","Trực tiếp"],["grab","Grab"],["shopee","Shopee"],["online","Online"]]} />
         <span class="sam-label">Giảm giá (₫)</span>
         <${NumInput} value=${discount} onChange=${setDiscount} placeholder="0" />
         <div style=${{marginTop:"12px"}}><button class="sam-btn" onClick=${save}>Lưu đơn</button></div>
@@ -490,7 +500,120 @@ function SellScreen({ data, reload, staff, onUnlock }) {
         <button class="sam-btn small danger" onClick=${() => delOrder(o)}>Xoá</button>
       </div>
     </div>`)}
+    <${PreorderPanel} data=${data} reload=${reload} staff=${staff} />
   </div>`;
+}
+
+/* ============ ĐẶT TRƯỚC (Việc B) — đơn từ link /dat/ đổ về qua sync cloud ============ */
+function PreorderPanel({ data, reload, staff }) {
+  const [edit, setEdit] = useState(null); // batch | "new" | null
+  const [openId, setOpenId] = useState(null);
+  const today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10); // ngày VN
+  const old = new Date(Date.now() + 7 * 36e5 - 14 * 864e5).toISOString().slice(0, 10);
+  const list = data.preorderBatches.filter(b => b.open || b.deliverDate >= old)
+    .sort((a, b) => b.deliverDate.localeCompare(a.deliverDate));
+  const bottleProduct = (b) => data.products.find(p => p.id === b.productId)
+    || data.products.find(p => p.active && /330/.test(p.name));
+
+  const deliver = async (b, p) => {
+    const prod = bottleProduct(b);
+    if (!prod) return alert("Chưa gắn SKU chai cho mẻ này (sửa mẻ → chọn SKU).");
+    if (!confirm(`Giao ${p.qty} chai cho ${p.name}? Kho sẽ trừ ngay.`)) return;
+    const { order, warns } = await createOrder({ channel: "online",
+      items: [{ productId: prod.id, qty: p.qty, unitPrice: p.unitPrice ?? b.price }],
+      note: "Đặt trước · " + b.label, settings: data.settings, products: data.products, ings: data.ings,
+      extra: { preorderId: p.id } });
+    await idb.put("preorders", { ...p, status: "delivered", orderId: order.id, deliveredAt: order.at });
+    if (warns.length) alert("⚠ Bán vượt tồn kho:\n" + warns.join("\n"));
+    reload();
+  };
+  const cancel = async (p) => {
+    if (!confirm(`Huỷ đơn của ${p.name}?`)) return;
+    await idb.put("preorders", { ...p, status: "cancelled" }); reload();
+  };
+  const reopen = async (p) => { await idb.put("preorders", { ...p, status: "new" }); reload(); };
+
+  return html`<div>
+    <div class="sam-h2" style=${{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+      <span>Đặt trước</span>
+      ${!staff && html`<button class="sam-btn small" onClick=${() => setEdit("new")}>+ Mẻ</button>`}
+    </div>
+    ${!SYNC.on() && html`<div class="sam-empty">Bật sync cloud (Cài đặt) thì đơn từ link đặt mới về máy này.</div>`}
+    ${list.length === 0 && html`<div class="sam-empty">Chưa có mẻ đặt trước.</div>`}
+    ${list.map(b => {
+      const ps = data.preorders.filter(p => p.batchId === b.id).sort((x, y) => x.at.localeCompare(y.at));
+      const live = ps.filter(p => p.status !== "cancelled");
+      const booked = live.reduce((s, p) => s + p.qty, 0);
+      const done = live.filter(p => p.status === "delivered").reduce((s, p) => s + p.qty, 0);
+      const isOpen = b.open && b.deliverDate >= today;
+      return html`<div key=${b.id} class="sam-card">
+        <div class="sam-row" style=${{borderBottom:"none",padding:0}}>
+          <div onClick=${() => setOpenId(openId === b.id ? null : b.id)} style=${{flex:1,cursor:"pointer"}}>
+            <b>${b.label}</b> · giao ${fmtD(b.deliverDate + "T00:00:00")}
+            <div style=${{fontSize:"13px",color:"var(--sam-ink-soft)"}}>
+              ${isOpen ? "Đang mở" : "Đã đóng"} · đặt ${booked}/${b.cap} chai · đã giao ${done} · ${live.length} đơn
+            </div>
+          </div>
+          ${!staff && html`<button class="sam-btn small secondary" onClick=${() => setEdit(b)}>Sửa</button>`}
+        </div>
+        ${openId === b.id && html`<div style=${{marginTop:"8px"}}>
+          ${ps.length === 0 && html`<div class="sam-empty">Chưa có đơn.</div>`}
+          ${ps.map(p => html`<div key=${p.id} class="sam-row">
+            <div style=${{opacity: p.status === "cancelled" ? .5 : 1}}>
+              <b>${p.name}</b> · ${p.qty} chai · ${p.pickup}
+              <div style=${{fontSize:"13px"}}><a href=${"tel:" + p.phone}>${p.phone}</a>${p.note ? " · " + p.note : ""}</div>
+              <div style=${{fontSize:"12px",color:"var(--sam-ink-soft)"}}>
+                ${{ new: "Chờ giao", delivered: "Đã giao", cancelled: "Đã huỷ" }[p.status]}</div>
+            </div>
+            <div style=${{display:"flex",gap:"6px"}}>
+              ${p.status === "new" && html`<button class="sam-btn small" onClick=${() => deliver(b, p)}>Đã giao</button>
+                <button class="sam-btn small danger" onClick=${() => cancel(p)}>Huỷ</button>`}
+              ${p.status === "cancelled" && html`<button class="sam-btn small secondary" onClick=${() => reopen(p)}>Mở lại</button>`}
+            </div>
+          </div>`)}
+        </div>`}
+      </div>`;
+    })}
+    ${edit && html`<${PreorderBatchSheet} data=${data} batch=${edit === "new" ? null : edit}
+      onClose=${() => setEdit(null)} onSaved=${() => { setEdit(null); reload(); }} />`}
+  </div>`;
+}
+function PreorderBatchSheet({ data, batch, onClose, onSaved }) {
+  const def = data.products.find(p => p.active && /330/.test(p.name));
+  const [f, setF] = useState(batch ? { ...batch, cap: String(batch.cap), price: String(batch.price),
+      pickup: batch.pickupPoints.join("\n") }
+    : { label: "", deliverDate: "", cap: "30", price: String(def ? def.price : 20000), pickup: "",
+        open: true, productId: def ? def.id : "" });
+  const set = (k) => (v) => setF(x => ({ ...x, [k]: v }));
+  const save = async () => {
+    const pickupPoints = f.pickup.split("\n").map(x => x.trim()).filter(Boolean);
+    if (!f.label.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(f.deliverDate) || !pickupPoints.length || num(f.cap) < 1)
+      return alert("Điền đủ: tên mẻ, ngày giao, số chai tối đa, ít nhất 1 chỗ nhận.");
+    await idb.put("preorder_batches", { id: batch ? batch.id : uid(), label: f.label.trim(),
+      deliverDate: f.deliverDate, cap: Math.round(num(f.cap)), price: Math.round(num(f.price)),
+      pickupPoints, open: !!f.open, productId: f.productId || null });
+    onSaved();
+  };
+  return html`<${Sheet} title=${batch ? "Sửa mẻ đặt trước" : "Mẻ đặt trước mới"} onClose=${onClose}>
+    <span class="sam-label">Tên mẻ (khách thấy)</span>
+    <input class="sam-input" value=${f.label} placeholder="Mẻ người quen 1" onInput=${e => set("label")(e.target.value)} />
+    <span class="sam-label">Ngày giao</span>
+    <input class="sam-input" type="date" value=${f.deliverDate} onInput=${e => set("deliverDate")(e.target.value)} />
+    <span class="sam-label">Số chai tối đa</span>
+    <${NumInput} value=${f.cap} onChange=${set("cap")} placeholder="30" />
+    <span class="sam-label">Giá / chai (₫)</span>
+    <${NumInput} value=${f.price} onChange=${set("price")} placeholder="20000" />
+    <span class="sam-label">Chỗ nhận (mỗi dòng 1 chỗ)</span>
+    <textarea class="sam-input" rows="3" value=${f.pickup} onInput=${e => set("pickup")(e.target.value)} />
+    <span class="sam-label">SKU trừ kho</span>
+    <select class="sam-input" value=${f.productId} onChange=${e => set("productId")(e.target.value)}>
+      ${data.products.filter(p => p.active).map(p => html`<option key=${p.id} value=${p.id}>${p.name}</option>`)}
+    </select>
+    <span class="sam-label">Trạng thái</span>
+    <${Chips} value=${f.open ? "1" : "0"} onChange=${v => set("open")(v === "1")}
+      options=${[["1","Mở nhận đơn"],["0","Đóng"]]} />
+    <div style=${{marginTop:"12px"}}><button class="sam-btn" onClick=${save}>Lưu mẻ</button></div>
+  </${Sheet}>`;
 }
 
 /* ============ SCREEN: KHO ============ */
@@ -768,7 +891,7 @@ function DashboardScreen({ data, onOpenSettings }) {
     skuCount.set(i.productId, (skuCount.get(i.productId) ?? 0) + i.qty);
   const topSku = [...skuCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
 
-  const chStats = ["direct","grab","shopee"].map(ch => {
+  const chStats = ["direct","grab","shopee","online"].map(ch => {
     const os = orders.filter(o => o.channel === ch);
     return { ch, n: os.length,
       rev: os.reduce((s, o) => s + orderRevenue(o), 0),
